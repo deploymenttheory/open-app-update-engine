@@ -10,6 +10,8 @@ import (
 	"runtime/debug"
 
 	"github.com/spf13/cobra"
+
+	"github.com/deploymenttheory/open-app-update-engine/internal/app/config"
 )
 
 // version is set by GoReleaser for packaged builds.
@@ -37,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 			return nil
 		},
 	}
+	config.AddFlags(root.PersistentFlags())
+	root.AddCommand(configCommand())
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.SetArgs(append([]string{}, args...))
 	root.SetOut(stdout)
