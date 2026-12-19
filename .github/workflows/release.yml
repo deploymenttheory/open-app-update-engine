@@ -1,0 +1,81 @@
+name: Release binaries
+
+# release-please creates the tag and the release, then calls this. Run it by hand
+# to attach binaries to a release that has none. Does nothing without a
+# .goreleaser.yaml, so libraries can leave it in place.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Existing release tag, such as v1.2.3
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag, such as v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-binaries-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  goreleaser:
+    name: '📦 GoReleaser'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # attach files to the release
+      id-token: write # sign the attestation
+      attestations: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+
+      - name: Look for a GoReleaser configuration
+        id: config
+        run: |
+          if [ -f .goreleaser.yaml ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No .goreleaser.yaml, so there are no binaries to build."
+          fi
+
+      - name: Set up Go
+        if: ${{ steps.config.outputs.found }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # a release must not use files cached by other runs
+
+      - name: Build and attach binaries
+        if: ${{ steps.config.outputs.found }}
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.6
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
+
+      # Lets users run "gh attestation verify". Needs a public repository, or
+      # GitHub Enterprise Cloud.
+      - name: Attest build provenance
+        if: ${{ steps.config.outputs.found && !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/checksums.txt

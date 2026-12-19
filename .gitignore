@@ -1,0 +1,56 @@
+# macOS
+.DS_Store
+
+# Editors
+.idea/
+.vs
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Build and temp files
+/bin/
+/build/
+/dist/
+/tmp/
+*.log
+*.bak
+
+# Go
+/vendor/
+go.work
+go.work.sum
+*.test
+
+# Test and lint reports
+/cover/
+coverage.*
+*.sarif
+/super-linter-output/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# AI tools. CLAUDE.md is committed.
+.claude
+.cursor
+
+# Binaries
+*.dll
+*.exe
+*.dylib
+*.so

@@ -1,0 +1,30 @@
+# Settings for the Python tooling in scripts/. It is not a published package.
+[project]
+name = "repository-tooling"
+version = "0"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+  "B",   # likely bugs
+  "E",   # pycodestyle errors
+  "F",   # pyflakes
+  "I",   # import order
+  "PTH", # pathlib over os.path
+  "S",   # security
+  "SIM", # simplifications
+  "UP",  # modern syntax
+  "W",   # pycodestyle warnings
+]
+# The scripts exist to run other programs, always with an argument list.
+ignore = ["S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"*_test.py" = ["S101"]
+
+[tool.ruff.format]
+# Markdown has its own linter, and docs-only changes skip the Python job.
+exclude = ["*.md"]

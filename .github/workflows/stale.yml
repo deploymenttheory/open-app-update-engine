@@ -1,0 +1,54 @@
+name: Stale issues
+
+on:
+  schedule:
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      debug-only:
+        description: Log what would happen without changing any issue
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  stale:
+    name: '🧊 Stale issues'
+    # The template itself takes no issues.
+    if: ${{ !github.event.repository.is_template }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Mark and close inactive issues
+        uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          debug-only: ${{ inputs.debug-only || false }}
+          days-before-issue-stale: 30
+          days-before-issue-close: 7
+          # Leave pull requests alone, including those from bots.
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          stale-issue-label: stale
+          # Not bug or enhancement: the issue templates add those to every issue.
+          exempt-issue-labels: pinned,security
+          exempt-all-issue-assignees: true
+          exempt-all-issue-milestones: true
+          stale-issue-message: >-
+            This issue has had no activity for 30 days, so it is now marked as
+            stale. It will close in 7 days. Comment to keep it open.
+          close-issue-message: >-
+            Closed after 37 days without activity. If this still matters, comment
+            with any new details and a maintainer can reopen it.

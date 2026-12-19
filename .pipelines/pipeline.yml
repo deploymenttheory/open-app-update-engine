@@ -1,0 +1,94 @@
+# Azure Pipelines version of .github/workflows/ci.yml. Both call scripts/dev.py.
+#
+# If the code is in Azure Repos, pull requests do not trigger this file: add it as
+# a build validation policy on main. Releases use release-please, which supports
+# only GitHub.
+name: CI
+
+trigger:
+  - main
+
+variables:
+  # A full version, at least the one in go.mod. This task takes no ranges.
+  goVersion: '1.27.5'
+  pythonVersion: '3.15'
+
+jobs:
+  - job: GoLint
+    displayName: Go lint and build
+    timeoutInMinutes: 30
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - checkout: self
+        fetchDepth: 0
+
+      - task: GoTool@0
+        displayName: Set up Go
+        inputs:
+          version: $(goVersion)
+
+      - script: |
+          python3 scripts/dev.py tools --only go
+          echo "##vso[task.prependpath]$(go env GOPATH)/bin"
+        displayName: Install golangci-lint
+
+      - script: python3 scripts/dev.py lint --only go
+        displayName: Lint
+
+      - script: python3 scripts/dev.py build --only go
+        displayName: Build
+
+      - script: python3 scripts/dev.py vuln --only go
+        displayName: Check for known vulnerabilities
+
+  - job: GoTest
+    displayName: Go test
+    timeoutInMinutes: 30
+    strategy:
+      matrix:
+        Linux:
+          image: ubuntu-latest
+        macOS:
+          image: macos-latest
+        Windows:
+          image: windows-latest
+    pool:
+      vmImage: $(image)
+    steps:
+      - checkout: self
+
+      - task: GoTool@0
+        displayName: Set up Go
+        inputs:
+          version: $(goVersion)
+
+      - task: UsePythonVersion@0
+        displayName: Set up Python
+        inputs:
+          versionSpec: $(pythonVersion)
+
+      - script: python scripts/dev.py test --only go
+        displayName: Test
+
+  - job: Python
+    displayName: Python
+    timeoutInMinutes: 15
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - checkout: self
+
+      - task: UsePythonVersion@0
+        displayName: Set up Python
+        inputs:
+          versionSpec: $(pythonVersion)
+
+      - script: python scripts/dev.py tools --only python
+        displayName: Install tools
+
+      - script: python scripts/dev.py lint --only python
+        displayName: Lint
+
+      - script: python scripts/dev.py test --only python
+        displayName: Test
