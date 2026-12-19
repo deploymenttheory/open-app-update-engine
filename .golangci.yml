@@ -56,6 +56,15 @@ linters:
     - musttag        # enforce field tags in (un)marshaled structs
     - tagliatelle    # checks struct tags (important for JSON/XML APIs)
 
+  settings:
+    tagliatelle:
+      case:
+        overrides:
+          # Match the registry v0 field names in recorded feeds and results.
+          - pkg: internal/discovery
+            rules:
+              json: snake
+
   # Filter reports without turning the analysis off
   exclusions:
     # skip generated files strictly matching Go’s “Code generated … DO NOT EDIT.”

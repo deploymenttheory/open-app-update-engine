@@ -88,6 +88,63 @@ The build checks for drift without writing files. The schema validates each comp
 the generated Go models. Signature inputs use the original JSON data with RFC 8785 canonicalisation.
 Keep version-like strings and timestamps quoted in YAML. Selectors are parsed for explicit locator conflicts. The collector must also check each resolved URL.
 
+## Replay source discovery
+
+The `sources` command lists the wired capabilities. This pilot supports offline JSON recordings.
+Run these commands from the engine root with the public registry checked out alongside it.
+
+```sh
+go build -o bin/registryctl ./tools/registryctl
+./bin/registryctl sources
+./bin/registryctl discover --source json --product mozilla/firefox \
+  --products ../open-app-update-registry/products --profile profiles/pilot.json \
+  --fixture examples/firefox.json --output build/firefox
+```
+
+The [synthetic recording](examples/firefox.json) sets Firefox to 120.0. A fresh run selects
+one universal macOS PKG and one x64 Windows MSI. The URLs are candidate claims only.
+Replay makes no network requests and downloads no installers. Use `--format table` to see
+target, version and URL. The default JSON includes observation time, current marker, original
+digest when supplied, source reference and the SHA-256 of the exact profile bytes.
+
+Repeat the command with the same output directory to resume. A repeated listing emits no new
+candidates. Use a different output directory to compare two fresh runs. Each feed replaces
+one private state file under
+`<output>/discovery/<vendor>/<product>/<channel>/<platform>/<feed>.json`.
+Use one writer at a time per feed. The cursor tracks the newest version per target.
+New candidates enter the pending list until binding or removal from the listing. An empty
+response preserves state. A malformed page fails that feed and the command exits nonzero.
+Successful sibling feeds still save their results and appear on stdout.
+
+### Collector profile
+
+The [pilot profile](profiles/pilot.json) pins policy `json-v1`. This revision uses cel-go
+v0.29.2 with standard CEL, Strings 5, Regex 0, Optional types 2, Lists 3 and Bindings 1.
+It has no network functions or built-in selector. The JSON strategy requires a manifest
+selector. The parser allows 8,192 code points, recursion depth 64 and eight recovery attempts.
+The lists range limit is 4,096 and string formatting precision is limited to 100.
+The variables are `doc` (dynamic JSON), `final_url` (string), `params` and `headers`
+(string maps). This revision exposes no response headers. Change the revision and replay
+the examples when changing the module, strategy or expression environment.
+
+- Set positive per-feed limits for fetches including redirects, completed pages, total
+  recorded response bytes, candidates and CEL evaluation cost. The local profile and
+  recording envelopes are capped at 1 MiB and 32 MiB respectively.
+- Approve HTTPS feed origins by strategy and download hosts separately in the Product.
+  Record pages by absolute URL under `pages` with a top-level RFC 3339 `seen_at`.
+  Each page contains a JSON `body` and optional absolute `next`, or a `redirect`.
+  Leave sensitive headers out of recordings. A missing page aborts that feed.
+- Key `selections` by `vendor/product/channel/platform/artifact`. For feeds with variants,
+  filter rows in CEL using explicit `params.locale` and `params.os` matching the reviewed
+  selection. The optional `versions` map translates exact source labels to product versions.
+  The result retains the original labels in `reported_versions`.
+- A rolling recording needs a `served` map from artifact ID to the observed file version.
+  Use synthetic observations for tests. Only the served version advances the rolling cursor.
+  Opaque channels require a unique vendor current marker. A tied initial maximum fails closed.
+- The source reference hashes the selector inputs, visited addresses, response body digests
+  and served versions in traversal order. Keep recordings, profiles and worker state together
+  for replay. These are private inputs and work files.
+
 ## Development
 
 Use Python 3.12 or later for the repository checks.
