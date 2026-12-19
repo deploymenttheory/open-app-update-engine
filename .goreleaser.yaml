@@ -3,9 +3,9 @@
 version: 2
 
 builds:
-  - id: app
-    main: ./cmd/app
-    binary: app
+  - id: registryctl
+    main: ./tools/registryctl
+    binary: registryctl
     env:
       - CGO_ENABLED=0
     goos: [linux, darwin, windows]
