@@ -1,6 +1,6 @@
 {
   "policy": "json-v1",
-  "origins": {"json": ["https://product-details.mozilla.org"]},
+  "origins": {"github": ["https://api.github.com"], "json": ["https://product-details.mozilla.org"]},
   "limits": {"fetches": 4, "pages": 2, "bytes": 131072, "candidates": 32, "cost": 10000},
   "selections": {
     "mozilla/firefox/stable/macos/pkg": {"locale": "en-US", "os": "mac"},

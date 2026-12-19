@@ -11,7 +11,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/deploymenttheory/open-app-update-engine/internal/discovery/adapters/github"
 	"github.com/deploymenttheory/open-app-update-engine/internal/discovery/adapters/vendorjson"
 )
 
@@ -137,6 +139,28 @@ func (b *batch) add(ctx context.Context, s selector, address string, p page, lef
 	if len(rows) > left.Candidates {
 		return errBudget
 	}
+	if s.Strategy == "github" {
+		parsed, err := github.Parse(p.Body)
+		if err != nil {
+			return fmt.Errorf("parse releases: %w", err)
+		}
+		for i, row := range rows {
+			if len(row.Artifacts) != 1 {
+				return errCandidate
+			}
+			for id, c := range row.Artifacts {
+				proof, pin, err := parsed.Verify(row.Version, id, c.URL)
+				if err != nil || c.Digest != nil {
+					return errCandidate
+				}
+				rows[i].Evidence = proof
+				if pin != "" {
+					c.Digest = &Digest{Algorithm: "sha256", Encoding: "hex", Value: pin}
+					rows[i].Artifacts[id] = c
+				}
+			}
+		}
+	}
 	left.Candidates -= len(rows)
 	b.rows = append(b.rows, rows...)
 	for id, v := range p.Served {
@@ -149,7 +173,7 @@ func (b *batch) add(ctx context.Context, s selector, address string, p page, lef
 }
 
 func (r *Replay) response(ctx context.Context, address string, left *limits) (page, error) {
-	if r.live {
+	if r.liveSource == "json" {
 		body, err := vendorjson.Fetch(ctx, vendorjson.Transport(), address, left.Bytes)
 		if err != nil {
 			return page{}, fmt.Errorf("fetch vendor feed: %w", err)
@@ -167,4 +191,36 @@ func (r *Replay) response(ctx context.Context, address string, left *limits) (pa
 		return p, errRecording
 	}
 	return p, nil
+}
+
+// Load once for the two platform selectors. Expose no incomplete recording.
+func (r *Replay) loadReleases(ctx context.Context) error {
+	if !slices.Contains(r.profile.Origins["github"], "https://api.github.com") {
+		return errDestination
+	}
+	limits := r.profile.Limits
+	pages := map[string]json.RawMessage{}
+	transport := github.Transport()
+	for addr := github.Releases; addr != ""; {
+		if _, seen := pages[addr]; seen || len(pages) >= limits.Fetches ||
+			len(pages) >= limits.Pages {
+			return errBudget
+		}
+		raw, next, err := github.Fetch(ctx, transport, addr, limits.Bytes)
+		if err != nil {
+			return fmt.Errorf("release page: %w", err)
+		}
+		encoded, err := json.Marshal(page{Body: raw, Next: next})
+		if err != nil {
+			return errRecording
+		}
+		limits.Bytes -= max(len(raw), len(encoded))
+		if limits.Bytes < 0 {
+			return errBudget
+		}
+		pages[addr] = encoded
+		addr = next
+	}
+	r.fixture = recording{Pages: pages, SeenAt: time.Now().UTC()}
+	return nil
 }

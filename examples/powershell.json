@@ -1,0 +1,40 @@
+{
+  "seen_at": "2026-01-02T03:04:05Z",
+  "pages": {
+    "https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=30&page=1": {
+      "body": [
+        {
+          "id": 42,
+          "tag_name": "v7.6.0",
+          "draft": false,
+          "prerelease": false,
+          "body": "### SHA256 Hashes\n- powershell-7.6.0-osx-arm64.pkg\n  - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n- PowerShell-7.6.0-win-x64.msi\n  - bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "assets": [
+            {
+              "name": "powershell-7.6.0-osx-arm64.pkg",
+              "browser_download_url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/powershell-7.6.0-osx-arm64.pkg",
+              "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            {
+              "name": "PowerShell-7.6.0-win-x64.msi",
+              "browser_download_url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/PowerShell-7.6.0-win-x64.msi",
+              "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+          ]
+        }
+      ],
+      "next": "https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=30&page=2"
+    },
+    "https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=30&page=2": {
+      "body": [
+        {
+          "id": 43,
+          "tag_name": "v7.7.0-preview.1",
+          "draft": false,
+          "prerelease": true,
+          "assets": []
+        }
+      ]
+    }
+  }
+}

@@ -16,7 +16,7 @@ func TestSourceList(t *testing.T) {
 	cleanConfigEnv(t)
 	var out, diagnostic bytes.Buffer
 	if err := run(
-		[]string{"sources"},
+		[]string{"sources", "--source", "json"},
 		&out,
 		&diagnostic,
 	); err != nil ||
@@ -25,7 +25,7 @@ func TestSourceList(t *testing.T) {
 	}
 	for _, command := range []string{"sources", "discover"} {
 		out.Reset()
-		err := run([]string{command, "--source", "github"}, &out, &diagnostic)
+		err := run([]string{command, "--source", "winget"}, &out, &diagnostic)
 		if err == nil || !bytes.Contains([]byte(err.Error()), []byte("unavailable")) ||
 			out.Len() != 0 {
 			t.Fatalf("%s should reject unwired source, got %v %s", command, err, &out)
