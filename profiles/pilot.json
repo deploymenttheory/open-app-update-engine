@@ -1,0 +1,6 @@
+{
+  "grouping": {
+    "mozilla/firefox": "https://archive.mozilla.org/pub/firefox/releases/120.0/ lists both mac and win64 distributions of the same Firefox release.",
+    "microsoft/powershell": "https://github.com/PowerShell/PowerShell/releases/tag/v7.6.0 lists the macOS arm64 PKG and Windows x64 MSI together."
+  }
+}

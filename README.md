@@ -67,16 +67,26 @@ Point the worker at a local checkout of the registry. The command validates comp
 documents and reports the selected product IDs. No vendor access is needed.
 
 ```sh
-./bin/registryctl validate --products ../open-app-update-registry/products
-./bin/registryctl validate --products ../open-app-update-registry/products --product mozilla/firefox --format table
+./bin/registryctl validate --profile profiles/pilot.json --products ../open-app-update-registry/products
+./bin/registryctl validate --profile profiles/pilot.json --products ../open-app-update-registry/products --product mozilla/firefox --format table
 ```
+
+Validation checks the entire collection before filtering the reported IDs. Keep each manifest under
+`<vendor>/<product>.yaml` or the equivalent JSON path. Applications offered on both platforms need
+reviewed grouping evidence. The [pilot profile](profiles/pilot.json) shows how to map each product
+ID to a publisher reference. Supply `--history <directory>` to check retained manifests for reserved
+IDs. Without it, the command writes a warning to stderr and checks the current tree only.
+
+The revision 1 comparator preserves raw labels. It uses numeric dotted components, consistent
+calendar precision or SemVer precedence. Tied maxima have no latest entry. For opaque labels,
+only a unique newest vendor marker can select a release. Withdrawing it leaves no fallback.
 
 The [input pins](internal/registry/testdata/v0/source.json) identify the exact public commit, checksums and
 generator revision. After reviewing changes to the [public contract](https://github.com/deploymenttheory/open-app-update-registry/tree/d522bda7b4c4b4d7e21a95245841cb12e93e3377/docs/v0),
 update the pinned files and checksums together. Run `make generate` twice and review the generated diff.
 The build checks for drift without writing files. The schema validates each complete document before decoding
 the generated Go models. Signature inputs use the original JSON data with RFC 8785 canonicalisation.
-Keep version-like strings and timestamps quoted in YAML. Collection-wide identity and history checks are tracked separately.
+Keep version-like strings and timestamps quoted in YAML. Selectors are parsed for explicit locator conflicts. The collector must also check each resolved URL.
 
 ## Development
 
