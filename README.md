@@ -88,6 +88,8 @@ The build checks for drift without writing files. The schema validates each comp
 the generated Go models. Signature inputs use the original JSON data with RFC 8785 canonicalisation.
 Keep version-like strings and timestamps quoted in YAML. Selectors are parsed for explicit locator conflicts. The collector must also check each resolved URL.
 
+See [collect and inspect a target](docs/collection.md) for the private file handoff and version binding rules.
+
 ## Replay source discovery
 
 The `sources` command lists the wired capabilities. JSON supports offline replay and opt-in HTTPS discovery.

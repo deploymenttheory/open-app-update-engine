@@ -49,6 +49,9 @@ func safeURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// ApproveArtifact checks the original public locator before collection.
+func ApproveArtifact(address string, hosts []string) error { return checkDownload(address, hosts) }
+
 func checkDownload(address string, hosts []string) error {
 	u, err := safeURL(address)
 	if err != nil || !slices.Contains(hosts, u.Host) {
