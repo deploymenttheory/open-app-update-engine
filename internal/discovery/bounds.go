@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/deploymenttheory/open-app-update-engine/internal/discovery/adapters/vendorjson"
 )
 
 var (
@@ -91,14 +93,9 @@ func (r *Replay) collect(ctx context.Context, s selector) (batch, error) {
 			return b, errBudget
 		}
 		left.Fetches--
-		raw, ok := r.fixture.Pages[address]
-		if len(raw) > left.Bytes {
-			return b, errBudget
-		}
-		left.Bytes -= len(raw)
-		var page page
-		if !ok || jsonv2.Unmarshal(raw, &page, jsonv2.RejectUnknownMembers(true)) != nil {
-			return b, errRecording
+		page, err := r.response(ctx, address, &left)
+		if err != nil {
+			return b, err
 		}
 		// Hash the exact input, including the observed version for a rolling
 		// locator. Credentials and other private headers never enter this record.
@@ -146,4 +143,25 @@ func (b *batch) add(ctx context.Context, s selector, address string, p page, lef
 		b.served[id] = v
 	}
 	return nil
+}
+
+func (r *Replay) response(ctx context.Context, address string, left *limits) (page, error) {
+	if r.live {
+		body, err := vendorjson.Fetch(ctx, vendorjson.Transport(), address, left.Bytes)
+		if err != nil {
+			return page{}, fmt.Errorf("fetch vendor feed: %w", err)
+		}
+		left.Bytes -= len(body)
+		return page{Body: body}, nil
+	}
+	raw, ok := r.fixture.Pages[address]
+	if len(raw) > left.Bytes {
+		return page{}, errBudget
+	}
+	left.Bytes -= len(raw)
+	var p page
+	if !ok || jsonv2.Unmarshal(raw, &p, jsonv2.RejectUnknownMembers(true)) != nil {
+		return p, errRecording
+	}
+	return p, nil
 }

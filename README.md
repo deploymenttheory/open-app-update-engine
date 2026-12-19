@@ -90,7 +90,7 @@ Keep version-like strings and timestamps quoted in YAML. Selectors are parsed fo
 
 ## Replay source discovery
 
-The `sources` command lists the wired capabilities. This pilot supports offline JSON recordings.
+The `sources` command lists the wired capabilities. JSON supports offline replay and opt-in HTTPS discovery.
 Run these commands from the engine root with the public registry checked out alongside it.
 
 ```sh
@@ -144,6 +144,17 @@ the examples when changing the module, strategy or expression environment.
 - The source reference hashes the selector inputs, visited addresses, response body digests
   and served versions in traversal order. Keep recordings, profiles and worker state together
   for replay. These are private inputs and work files.
+
+### Vendor JSON
+
+To check Firefox without contacting Mozilla, set `--products tools/registryctl/testdata/firefox`
+in the replay command above. Its manifest mirrors the public Firefox selectors. The recording
+includes a newer beta so the test can verify that both platforms use the stable field.
+
+For a maintainer-approved live run, replace `--fixture examples/firefox.json` with `--live`
+and keep `--source json`. Use a separate output directory. The adapter reads only approved
+feed origins with a 30-second request deadline. Redirects, partial responses and incomplete
+JSON fail that feed. The worker never follows candidate URLs during discovery.
 
 ## Development
 

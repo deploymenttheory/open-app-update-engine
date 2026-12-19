@@ -20,8 +20,8 @@ func TestSourceList(t *testing.T) {
 		&out,
 		&diagnostic,
 	); err != nil ||
-		out.String() != "{\"sources\":[{\"strategy\":\"json\",\"mode\":\"fixture\"}]}\n" {
-		t.Fatalf("expected only offline JSON, got %s %v", &out, err)
+		out.String() != "{\"sources\":[{\"strategy\":\"json\",\"mode\":\"fixture\"},{\"strategy\":\"json\",\"mode\":\"live\"}]}\n" {
+		t.Fatalf("expected fixture and live JSON, got %s %v", &out, err)
 	}
 	for _, command := range []string{"sources", "discover"} {
 		out.Reset()
