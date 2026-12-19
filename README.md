@@ -145,6 +145,8 @@ the examples when changing the module, strategy or expression environment.
   and served versions in traversal order. Keep recordings, profiles and worker state together
   for replay. These are private inputs and work files.
 
+See [collect and inspect a target](docs/collection.md) for the private file handoff and version binding rules.
+
 ## Development
 
 Use Python 3.12 or later for the repository checks.

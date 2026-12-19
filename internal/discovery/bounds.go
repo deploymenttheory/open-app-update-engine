@@ -147,3 +147,6 @@ func (b *batch) add(ctx context.Context, s selector, address string, p page, lef
 	}
 	return nil
 }
+
+// ApproveArtifact checks the original public locator before collection.
+func ApproveArtifact(address string, hosts []string) error { return checkDownload(address, hosts) }
