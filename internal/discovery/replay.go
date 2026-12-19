@@ -129,6 +129,8 @@ type candidate struct {
 }
 type Result struct {
 	Evidence   map[string]string `json:"evidence,omitempty"`
+	Role       string            `json:"role,omitempty"`
+	Provenance map[string]string `json:"provenance,omitempty"`
 	Reported   []string          `json:"reported_versions,omitempty"`
 	Target     string            `json:"target"`
 	Arch       registry.Arch     `json:"arch"`
