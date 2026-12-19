@@ -142,23 +142,27 @@ func windowsOverlap(a, b WinIdentity) bool {
 // string. A star can consume the next literal or match the empty string.
 func globOverlap(left, right string) bool {
 	b := []rune(right)
-	row := make([]bool, len(b)+1)
-	row[0] = true
+	// Keep the empty-prefix column separate, with one cell per right rune.
+	row := make([]bool, len(b))
+	empty, match := true, true
 	for j, y := range b {
-		row[j+1] = row[j] && y == '*'
+		match = match && y == '*'
+		row[j] = match
 	}
 	for _, x := range left {
-		diagonal := row[0]
-		row[0] = row[0] && x == '*'
+		diagonal := empty
+		empty = empty && x == '*'
+		match = empty
 		for j, y := range b {
-			above := row[j+1]
+			above := row[j]
 			if x == '*' || y == '*' {
-				row[j+1] = above || row[j]
+				match = above || match
 			} else {
-				row[j+1] = diagonal && x == y
+				match = diagonal && x == y
 			}
+			row[j] = match
 			diagonal = above
 		}
 	}
-	return row[len(b)]
+	return match
 }
