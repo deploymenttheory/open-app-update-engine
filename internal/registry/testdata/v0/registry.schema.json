@@ -1,0 +1,1357 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/deploymenttheory/open-app-update-registry/blob/main/docs/v0/registry.schema.json",
+  "title": "Open App Update Registry v0",
+  "oneOf": [
+    {"$ref": "#/$defs/Product"},
+    {"$ref": "#/$defs/Release"},
+    {"$ref": "#/$defs/Evidence"},
+    {"$ref": "#/$defs/Notice"},
+    {"$ref": "#/$defs/ProductView"},
+    {"$ref": "#/$defs/ReleaseView"},
+    {"$ref": "#/$defs/Index"}
+  ],
+  "$defs": {
+    "Text": {"type": "string", "minLength": 1},
+    "Slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "ProductID": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"},
+    "SHA256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "UTC": {"type": "string", "format": "date-time", "pattern": "Z$"},
+    "Date": {"type": "string", "format": "date"},
+    "HTTPS": {"type": "string", "format": "uri", "pattern": "^https://[^/@?#\\s]+(?:[/?][^#\\s]*)?$"},
+    "Arch": {"enum": ["x64", "arm64", "x86", "universal"]},
+    "Platform": {"enum": ["macos", "windows"]},
+    "Extensions": {"type": "object", "propertyNames": {"type": "string", "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)+$"}},
+    "Flags": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "unsigned",
+          "derived",
+          "rolling_url",
+          "unavailable",
+          "contributed_digest",
+          "check_failed",
+          "withdrawn"
+        ]
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "Result": {"enum": ["pass", "fail", "error", "skipped", "recorded"]},
+    "Overlap": {
+      "type": "object",
+      "properties": {"product": {"$ref": "#/$defs/ProductID"}, "hint": {"$ref": "#/$defs/Text"}},
+      "required": ["product"],
+      "additionalProperties": false
+    },
+    "VendorChecksum": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "source": {"const": "github_release"},
+            "repo": {"type": "string", "pattern": "^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$"},
+            "asset": {"type": "string", "pattern": "^[^{}\\s/]+(?:\\{version\\}[^{}\\s/]*)?$"},
+            "algorithm": {"$ref": "#/$defs/Text"}
+          },
+          "required": ["source", "repo", "asset", "algorithm"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {"const": "url"},
+            "url": {"$ref": "#/$defs/HTTPS"},
+            "algorithm": {"$ref": "#/$defs/Text"}
+          },
+          "required": ["source", "url", "algorithm"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "MacIdentity": {
+      "type": "object",
+      "properties": {
+        "bundle_ids": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "pkg_ids": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "overlaps": {"type": "array", "items": {"$ref": "#/$defs/Overlap"}, "minItems": 1, "uniqueItems": true}
+      },
+      "required": ["bundle_ids"],
+      "additionalProperties": false
+    },
+    "WinIdentity": {
+      "type": "object",
+      "properties": {
+        "arp": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {"name": {"$ref": "#/$defs/Text"}, "publisher": {"$ref": "#/$defs/Text"}},
+            "required": ["name"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "upgrade_codes": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "msix_family_names": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "overlaps": {"type": "array", "items": {"$ref": "#/$defs/Overlap"}, "minItems": 1, "uniqueItems": true}
+      },
+      "additionalProperties": false,
+      "anyOf": [{"required": ["arp"]}, {"required": ["upgrade_codes"]}, {"required": ["msix_family_names"]}]
+    },
+    "MacOS": {
+      "type": "object",
+      "properties": {
+        "identity": {"$ref": "#/$defs/MacIdentity"},
+        "signing": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "method": {"const": "developer_id"},
+                "team_ids": {
+                  "type": "array",
+                  "items": {"type": "string", "pattern": "^[A-Z0-9]{10}$"},
+                  "minItems": 1,
+                  "uniqueItems": true
+                },
+                "notarized": {"type": "boolean"}
+              },
+              "required": ["method", "team_ids"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"method": {"const": "none"}},
+              "required": ["method"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "self_updates": {"type": "boolean"},
+        "vendor_checksum": {"$ref": "#/$defs/VendorChecksum"},
+        "download_hosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": ["identity", "signing", "download_hosts"],
+      "additionalProperties": false,
+      "if": {"properties": {"signing": {"properties": {"method": {"const": "none"}}}}},
+      "then": {"required": ["vendor_checksum"]}
+    },
+    "Windows": {
+      "type": "object",
+      "properties": {
+        "identity": {"$ref": "#/$defs/WinIdentity"},
+        "signing": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "method": {"const": "authenticode"},
+                "signers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "subject_o": {"$ref": "#/$defs/Text"},
+                      "subject_cn": {"$ref": "#/$defs/Text"},
+                      "issuer_cn": {"$ref": "#/$defs/Text"}
+                    },
+                    "required": ["subject_o"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              },
+              "required": ["method", "signers"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"method": {"const": "none"}},
+              "required": ["method"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "self_updates": {"type": "boolean"},
+        "vendor_checksum": {"$ref": "#/$defs/VendorChecksum"},
+        "download_hosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": ["identity", "signing", "download_hosts"],
+      "additionalProperties": false,
+      "if": {"properties": {"signing": {"properties": {"method": {"const": "none"}}}}},
+      "then": {"required": ["vendor_checksum"]}
+    },
+    "Platforms": {
+      "type": "object",
+      "properties": {"macos": {"$ref": "#/$defs/MacOS"}, "windows": {"$ref": "#/$defs/Windows"}},
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "External": {
+      "type": "object",
+      "properties": {
+        "winget": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "cask": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "scoop": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "chocolatey": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "cpe": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "vendor": {"$ref": "#/$defs/Text"},
+              "product": {"$ref": "#/$defs/Text"},
+              "target_sw": {"$ref": "#/$defs/Text"}
+            },
+            "required": ["vendor", "product"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "Icon": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string", "pattern": "^icons/[a-z0-9-]+/[a-z0-9-]+/[A-Za-z0-9_-]+\\.(png|svg)$"},
+        "format": {"enum": ["png", "svg"]},
+        "size": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "sha256": {"$ref": "#/$defs/SHA256"},
+        "origin": {"enum": ["contributed", "vendor"]},
+        "platform": {"$ref": "#/$defs/Platform"}
+      },
+      "required": ["path", "format", "sha256", "origin"],
+      "additionalProperties": false
+    },
+    "Discover": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "strategy": {"enum": ["json", "yaml", "html", "text", "redirect"]},
+            "min_interval": {"type": "string", "pattern": "^[1-9][0-9]*(?:s|m|h)$"},
+            "select": {"$ref": "#/$defs/Text"},
+            "params": {"type": "object", "additionalProperties": {"$ref": "#/$defs/Text"}},
+            "url": {"$ref": "#/$defs/HTTPS"}
+          },
+          "required": ["strategy", "url", "select"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "strategy": {"enum": ["sparkle", "electron"]},
+            "min_interval": {"type": "string", "pattern": "^[1-9][0-9]*(?:s|m|h)$"},
+            "select": {"$ref": "#/$defs/Text"},
+            "params": {"type": "object", "additionalProperties": {"$ref": "#/$defs/Text"}},
+            "url": {"$ref": "#/$defs/HTTPS"}
+          },
+          "required": ["strategy", "url"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "strategy": {"const": "github"},
+            "params": {
+              "type": "object",
+              "additionalProperties": {"$ref": "#/$defs/Text"},
+              "properties": {"repo": {"type": "string", "pattern": "^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$"}},
+              "required": ["repo"]
+            },
+            "select": {"$ref": "#/$defs/Text"},
+            "min_interval": {"type": "string", "pattern": "^[1-9][0-9]*(?:s|m|h)$"}
+          },
+          "required": ["strategy", "params"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "strategy": {"const": "derived"},
+            "params": {
+              "type": "object",
+              "properties": {"catalogue": {"enum": ["winget", "cask"]}, "id": {"$ref": "#/$defs/Text"}},
+              "required": ["catalogue", "id"],
+              "additionalProperties": false
+            },
+            "select": {"$ref": "#/$defs/Text"},
+            "min_interval": {"type": "string", "pattern": "^[1-9][0-9]*(?:s|m|h)$"}
+          },
+          "required": ["strategy", "params"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"strategy": {"const": "manual"}},
+          "required": ["strategy"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ArtifactSpec": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/Slug"},
+        "arch": {"$ref": "#/$defs/Arch"},
+        "type": {"enum": ["pkg", "dmg", "zip", "msi", "exe", "msix"]},
+        "scope": {"enum": ["machine", "user"]},
+        "payload": {"enum": ["app", "pkg"]},
+        "installer": {"$ref": "#/$defs/Text"},
+        "role": {"enum": ["full", "bootstrapper"]},
+        "url": {"type": "string", "pattern": "^https://[^{}\\s]+(?:\\{version\\}[^{}\\s]*)?$"},
+        "url_kind": {"enum": ["versioned", "rolling"]},
+        "obtain": {"const": "vendor_portal"},
+        "version_from": {"$ref": "#/$defs/VersionFrom"}
+      },
+      "required": ["id", "arch", "type", "scope"],
+      "additionalProperties": false,
+      "dependentRequired": {"url": ["url_kind"]},
+      "if": {"required": ["obtain"]},
+      "then": {"not": {"anyOf": [{"required": ["url"]}, {"required": ["url_kind"]}, {"required": ["version_from"]}]}}
+    },
+    "VersionFrom": {
+      "type": "object",
+      "properties": {
+        "field": {"type": "string", "pattern": "^[a-z0-9]+(?:[._][a-z0-9]+)+$"},
+        "pattern": {"$ref": "#/$defs/Text"}
+      },
+      "required": ["field"],
+      "additionalProperties": false
+    },
+    "Feed": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/Slug"},
+        "platform": {"$ref": "#/$defs/Platform"},
+        "discover": {"$ref": "#/$defs/Discover"},
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/ArtifactSpec"}, "minItems": 1, "uniqueItems": true}
+      },
+      "required": ["id", "platform", "discover", "artifacts"],
+      "additionalProperties": false,
+      "if": {"properties": {"discover": {"properties": {"strategy": {"const": "manual"}}}}},
+      "then": {"properties": {"artifacts": {"items": {"required": ["obtain"]}}}},
+      "else": {"properties": {"artifacts": {"items": {"not": {"anyOf": [{"required": ["obtain"]}]}}}}}
+    },
+    "Channel": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/Slug"},
+        "track": {"enum": ["stable", "beta", "dev", "lts"]},
+        "version_scheme": {"enum": ["semver", "dotted", "calver", "opaque"]},
+        "feeds": {"type": "array", "items": {"$ref": "#/$defs/Feed"}, "minItems": 1, "uniqueItems": true}
+      },
+      "required": ["id", "track", "version_scheme", "feeds"],
+      "additionalProperties": false
+    },
+    "Product": {
+      "type": "object",
+      "properties": {
+        "schema": {"const": "appupdateregistry/v0"},
+        "kind": {"const": "Product"},
+        "id": {"$ref": "#/$defs/ProductID"},
+        "type": {"enum": ["app", "suite"]},
+        "name": {"$ref": "#/$defs/Text"},
+        "vendor": {
+          "type": "object",
+          "properties": {"name": {"$ref": "#/$defs/Text"}, "homepage": {"$ref": "#/$defs/HTTPS"}},
+          "required": ["name"],
+          "additionalProperties": false
+        },
+        "homepage": {"$ref": "#/$defs/HTTPS"},
+        "summary": {"$ref": "#/$defs/Text"},
+        "categories": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "aliases": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "access": {"enum": ["public", "login", "licensed"]},
+        "lifecycle": {"enum": ["active", "discontinued", "moved"]},
+        "moved_to": {"$ref": "#/$defs/ProductID"},
+        "members": {"type": "array", "items": {"$ref": "#/$defs/ProductID"}, "minItems": 1, "uniqueItems": true},
+        "related": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {"product": {"$ref": "#/$defs/ProductID"}, "type": {"enum": ["edition", "successor"]}},
+            "required": ["product", "type"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "icons": {"type": "array", "items": {"$ref": "#/$defs/Icon"}, "minItems": 1, "uniqueItems": true},
+        "platforms": {"$ref": "#/$defs/Platforms"},
+        "external": {"$ref": "#/$defs/External"},
+        "channels": {"type": "array", "items": {"$ref": "#/$defs/Channel"}, "minItems": 1, "uniqueItems": true},
+        "ext": {"$ref": "#/$defs/Extensions"}
+      },
+      "required": ["schema", "kind", "id", "lifecycle"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"lifecycle": {"const": "moved"}}, "required": ["lifecycle"]},
+          "then": {
+            "required": ["moved_to"],
+            "not": {"anyOf": [{"required": ["platforms"]}, {"required": ["members"]}, {"required": ["channels"]}]}
+          },
+          "else": {
+            "required": ["type", "name", "vendor", "access", "platforms", "channels"],
+            "not": {"anyOf": [{"required": ["moved_to"]}]}
+          }
+        },
+        {
+          "if": {"properties": {"type": {"const": "app"}}, "required": ["type"]},
+          "then": {"not": {"anyOf": [{"required": ["members"]}]}}
+        }
+      ]
+    },
+    "ProductFacts": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/ProductID"},
+        "type": {"enum": ["app", "suite"]},
+        "name": {"$ref": "#/$defs/Text"},
+        "vendor": {
+          "type": "object",
+          "properties": {"name": {"$ref": "#/$defs/Text"}, "homepage": {"$ref": "#/$defs/HTTPS"}},
+          "required": ["name"],
+          "additionalProperties": false
+        },
+        "homepage": {"$ref": "#/$defs/HTTPS"},
+        "summary": {"$ref": "#/$defs/Text"},
+        "categories": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "aliases": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+        "access": {"enum": ["public", "login", "licensed"]},
+        "lifecycle": {"enum": ["active", "discontinued", "moved"]},
+        "moved_to": {"$ref": "#/$defs/ProductID"},
+        "members": {"type": "array", "items": {"$ref": "#/$defs/ProductID"}, "minItems": 1, "uniqueItems": true},
+        "related": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {"product": {"$ref": "#/$defs/ProductID"}, "type": {"enum": ["edition", "successor"]}},
+            "required": ["product", "type"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "icons": {"type": "array", "items": {"$ref": "#/$defs/Icon"}, "minItems": 1, "uniqueItems": true},
+        "platforms": {"$ref": "#/$defs/Platforms"},
+        "external": {"$ref": "#/$defs/External"},
+        "ext": {"$ref": "#/$defs/Extensions"}
+      },
+      "required": ["id", "lifecycle"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"lifecycle": {"const": "moved"}}, "required": ["lifecycle"]},
+          "then": {
+            "required": ["moved_to"],
+            "not": {"anyOf": [{"required": ["platforms"]}, {"required": ["members"]}]}
+          },
+          "else": {
+            "required": ["type", "name", "vendor", "access", "platforms"],
+            "not": {"anyOf": [{"required": ["moved_to"]}]}
+          }
+        },
+        {
+          "if": {"properties": {"type": {"const": "app"}}, "required": ["type"]},
+          "then": {"not": {"anyOf": [{"required": ["members"]}]}}
+        }
+      ]
+    },
+    "Install": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "app"},
+            "bundle_id": {"$ref": "#/$defs/Text"},
+            "short_version": {"$ref": "#/$defs/Text"},
+            "bundle_version": {"$ref": "#/$defs/Text"},
+            "path": {"$ref": "#/$defs/Text"},
+            "product": {"$ref": "#/$defs/ProductID"}
+          },
+          "required": ["kind", "bundle_id"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "pkg_receipt"},
+            "pkg_id": {"$ref": "#/$defs/Text"},
+            "pkg_version": {"$ref": "#/$defs/Text"},
+            "product": {"$ref": "#/$defs/ProductID"}
+          },
+          "required": ["kind", "pkg_id"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "arp"},
+            "name": {"$ref": "#/$defs/Text"},
+            "publisher": {"$ref": "#/$defs/Text"},
+            "display_version": {"$ref": "#/$defs/Text"},
+            "product_code": {"$ref": "#/$defs/Text"},
+            "upgrade_code": {"$ref": "#/$defs/Text"},
+            "product": {"$ref": "#/$defs/ProductID"}
+          },
+          "required": ["kind", "name"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "msix"},
+            "family_name": {"$ref": "#/$defs/Text"},
+            "full_name": {"$ref": "#/$defs/Text"},
+            "package_version": {"$ref": "#/$defs/Text"},
+            "product": {"$ref": "#/$defs/ProductID"}
+          },
+          "required": ["kind", "family_name", "package_version"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SourceStatement": {
+      "type": "object",
+      "properties": {
+        "source": {"enum": ["feed", "winget", "cask", "scoop", "chocolatey", "vendor_page", "contributor"]},
+        "ref": {"$ref": "#/$defs/Text"},
+        "seen_at": {"$ref": "#/$defs/UTC"},
+        "version": {"$ref": "#/$defs/Text"},
+        "current": {"const": true},
+        "url": {"$ref": "#/$defs/HTTPS"},
+        "sha256": {"$ref": "#/$defs/SHA256"},
+        "digest": {
+          "type": "object",
+          "properties": {
+            "algorithm": {"$ref": "#/$defs/Text"},
+            "encoding": {"enum": ["hex", "base64"]},
+            "value": {"$ref": "#/$defs/Text"}
+          },
+          "required": ["algorithm", "encoding", "value"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["source", "ref", "seen_at"],
+      "additionalProperties": false,
+      "if": {"required": ["current"]},
+      "then": {"required": ["version"], "properties": {"source": {"const": "feed"}}}
+    },
+    "VersionBinding": {
+      "type": "object",
+      "properties": {
+        "method": {"enum": ["package_metadata", "vendor_digest", "versioned_reference", "contributor_claim"]},
+        "ref": {"$ref": "#/$defs/Text"},
+        "observed_version": {"$ref": "#/$defs/Text"}
+      },
+      "required": ["method", "ref"],
+      "additionalProperties": false,
+      "if": {"properties": {"method": {"const": "package_metadata"}}, "required": ["method"]},
+      "then": {"required": ["observed_version"]}
+    },
+    "Digests": {
+      "type": "object",
+      "properties": {"sha256": {"$ref": "#/$defs/SHA256"}},
+      "additionalProperties": {"type": "string", "pattern": "^(?:[a-f0-9]{2})+$"},
+      "required": ["sha256"]
+    },
+    "Artifact": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/Slug"},
+        "arch": {"$ref": "#/$defs/Arch"},
+        "type": {"enum": ["pkg", "dmg", "zip", "msi", "exe", "msix"]},
+        "scope": {"enum": ["machine", "user"]},
+        "payload": {"enum": ["app", "pkg"]},
+        "installer": {"$ref": "#/$defs/Text"},
+        "role": {"enum": ["full", "bootstrapper"]},
+        "url": {"$ref": "#/$defs/HTTPS"},
+        "url_kind": {"enum": ["versioned", "rolling"]},
+        "obtain": {"const": "vendor_portal"},
+        "platform": {"$ref": "#/$defs/Platform"},
+        "feed_id": {"$ref": "#/$defs/Slug"},
+        "product_manifest_sha256": {"$ref": "#/$defs/SHA256"},
+        "first_seen": {"$ref": "#/$defs/UTC"},
+        "released_at": {"$ref": "#/$defs/Date"},
+        "min_os": {"$ref": "#/$defs/Text"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "digests": {"$ref": "#/$defs/Digests"},
+        "digest_origin": {"enum": ["computed", "contributed"]},
+        "version_binding": {"$ref": "#/$defs/VersionBinding"},
+        "installs": {"type": "array", "items": {"$ref": "#/$defs/Install"}, "minItems": 0, "uniqueItems": true},
+        "sources": {"type": "array", "items": {"$ref": "#/$defs/SourceStatement"}, "minItems": 1, "uniqueItems": true}
+      },
+      "required": [
+        "id",
+        "arch",
+        "type",
+        "scope",
+        "platform",
+        "feed_id",
+        "product_manifest_sha256",
+        "first_seen",
+        "digests",
+        "digest_origin",
+        "version_binding",
+        "sources"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"digest_origin": {"const": "contributed"}}, "required": ["digest_origin"]},
+          "then": {
+            "required": ["obtain"],
+            "not": {"anyOf": [{"required": ["url"]}, {"required": ["url_kind"]}]},
+            "properties": {"version_binding": {"properties": {"method": {"const": "contributor_claim"}}}}
+          },
+          "else": {
+            "required": ["url", "url_kind"],
+            "not": {"anyOf": [{"required": ["obtain"]}]},
+            "properties": {
+              "version_binding": {
+                "properties": {"method": {"enum": ["package_metadata", "vendor_digest", "versioned_reference"]}}
+              }
+            }
+          }
+        },
+        {
+          "if": {"properties": {"url_kind": {"const": "rolling"}}, "required": ["url_kind"]},
+          "then": {
+            "properties": {"version_binding": {"properties": {"method": {"enum": ["package_metadata", "vendor_digest"]}}}}
+          }
+        }
+      ]
+    },
+    "Revision": {
+      "type": "object",
+      "properties": {
+        "number": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "at": {"$ref": "#/$defs/UTC"},
+        "reason": {
+          "enum": [
+            "initial",
+            "collector_error",
+            "upstream_correction",
+            "artifact_added",
+            "artifact_replaced",
+            "enrichment",
+            "schema_migration"
+          ]
+        },
+        "previous_sha256": {"$ref": "#/$defs/SHA256"},
+        "note": {"$ref": "#/$defs/Text"}
+      },
+      "required": ["number", "at", "reason"],
+      "additionalProperties": false,
+      "if": {"properties": {"number": {"const": 1}}, "required": ["number"]},
+      "then": {"properties": {"reason": {"const": "initial"}}, "not": {"anyOf": [{"required": ["previous_sha256"]}]}},
+      "else": {"required": ["previous_sha256"], "properties": {"reason": {"not": {"const": "initial"}}}}
+    },
+    "Release": {
+      "type": "object",
+      "properties": {
+        "schema": {"const": "appupdateregistry/v0"},
+        "kind": {"const": "Release"},
+        "product": {"$ref": "#/$defs/ProductID"},
+        "channel": {"$ref": "#/$defs/Slug"},
+        "version": {"$ref": "#/$defs/Text"},
+        "version_key": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "minItems": 1
+        },
+        "revision": {"$ref": "#/$defs/Revision"},
+        "first_seen": {"$ref": "#/$defs/UTC"},
+        "released_at": {"$ref": "#/$defs/Date"},
+        "notes_url": {"$ref": "#/$defs/HTTPS"},
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/Artifact"}, "minItems": 1, "uniqueItems": true},
+        "ext": {"$ref": "#/$defs/Extensions"}
+      },
+      "required": ["schema", "kind", "product", "channel", "version", "revision", "first_seen", "artifacts"],
+      "additionalProperties": false
+    },
+    "Evidence": {
+      "type": "object",
+      "properties": {
+        "schema": {"const": "appupdateregistry/v0"},
+        "kind": {"const": "Evidence"},
+        "subject": {
+          "type": "object",
+          "properties": {"sha256": {"$ref": "#/$defs/SHA256"}},
+          "required": ["sha256"],
+          "additionalProperties": false
+        },
+        "check": {"enum": ["signature", "notarization", "availability", "vendor_checksum", "hash_reputation"]},
+        "context": {"type": "object"},
+        "result": {"$ref": "#/$defs/Result"},
+        "checked_at": {"$ref": "#/$defs/UTC"},
+        "checker": {
+          "type": "object",
+          "properties": {
+            "name": {"$ref": "#/$defs/Text"},
+            "version": {"$ref": "#/$defs/Text"},
+            "runner": {"$ref": "#/$defs/Text"},
+            "os_build": {"$ref": "#/$defs/Text"}
+          },
+          "required": ["name", "version", "runner"],
+          "additionalProperties": false
+        },
+        "reason": {"$ref": "#/$defs/Text"},
+        "signature": {
+          "type": "object",
+          "properties": {
+            "format": {"enum": ["apple_pkg", "apple_code", "authenticode", "msix"]},
+            "valid": {"type": "boolean"},
+            "matches_manifest": {"type": "boolean"},
+            "team_id": {"$ref": "#/$defs/Text"},
+            "subject_o": {"$ref": "#/$defs/Text"},
+            "subject_cn": {"$ref": "#/$defs/Text"},
+            "issuer_cn": {"$ref": "#/$defs/Text"},
+            "authority": {"type": "array", "items": {"$ref": "#/$defs/Text"}, "minItems": 1, "uniqueItems": true},
+            "signed_at": {"$ref": "#/$defs/UTC"}
+          },
+          "required": ["format", "valid", "matches_manifest"],
+          "additionalProperties": false
+        },
+        "notarization": {
+          "type": "object",
+          "properties": {
+            "assessment": {"$ref": "#/$defs/Text"},
+            "source": {"$ref": "#/$defs/Text"},
+            "stapled": {"type": "boolean"},
+            "matches_manifest": {"type": "boolean"}
+          },
+          "required": ["assessment"],
+          "additionalProperties": false
+        },
+        "availability": {
+          "type": "object",
+          "properties": {
+            "status": {"type": "integer", "minimum": 100, "maximum": 599},
+            "served_sha256": {"$ref": "#/$defs/SHA256"}
+          },
+          "required": ["status"],
+          "additionalProperties": false
+        },
+        "vendor_checksum": {
+          "type": "object",
+          "properties": {"published": {"type": "string", "pattern": "^(?:[a-f0-9]{2})+$"}, "matches": {"type": "boolean"}},
+          "required": ["published", "matches"],
+          "additionalProperties": false
+        },
+        "hash_reputation": {
+          "type": "object",
+          "properties": {
+            "known": {"type": "boolean"},
+            "last_analysis_stats": {
+              "type": "object",
+              "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+            },
+            "last_analysis_date": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+            "reputation": {"type": "integer"},
+            "report": {"$ref": "#/$defs/HTTPS"}
+          },
+          "required": ["known"],
+          "additionalProperties": false
+        },
+        "ext": {"$ref": "#/$defs/Extensions"}
+      },
+      "required": ["schema", "kind", "subject", "check", "context", "result", "checked_at", "checker"],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "check": {"const": "signature"},
+            "context": {
+              "type": "object",
+              "properties": {"target": {"$ref": "#/$defs/Text"}, "product_manifest_sha256": {"$ref": "#/$defs/SHA256"}},
+              "required": ["target", "product_manifest_sha256"],
+              "additionalProperties": false
+            }
+          },
+          "not": {
+            "anyOf": [
+              {"required": ["notarization"]},
+              {"required": ["availability"]},
+              {"required": ["vendor_checksum"]},
+              {"required": ["hash_reputation"]}
+            ]
+          },
+          "oneOf": [
+            {
+              "required": ["signature"],
+              "properties": {"result": {"enum": ["pass", "fail"]}},
+              "if": {"properties": {"result": {"const": "pass"}}, "required": ["result"]},
+              "then": {
+                "properties": {
+                  "signature": {"properties": {"valid": {"const": true}, "matches_manifest": {"const": true}}}
+                }
+              },
+              "else": {
+                "properties": {
+                  "signature": {"not": {"properties": {"valid": {"const": true}, "matches_manifest": {"const": true}}}}
+                }
+              }
+            },
+            {
+              "required": ["reason"],
+              "properties": {"result": {"enum": ["error", "skipped"]}},
+              "not": {"anyOf": [{"required": ["signature"]}]}
+            }
+          ]
+        },
+        {
+          "properties": {
+            "check": {"const": "notarization"},
+            "context": {
+              "type": "object",
+              "properties": {
+                "target": {"$ref": "#/$defs/Text"},
+                "tool": {"enum": ["spctl", "stapler", "syspolicy_check"]},
+                "product_manifest_sha256": {"$ref": "#/$defs/SHA256"}
+              },
+              "required": ["target", "tool", "product_manifest_sha256"],
+              "additionalProperties": false
+            }
+          },
+          "not": {
+            "anyOf": [
+              {"required": ["signature"]},
+              {"required": ["availability"]},
+              {"required": ["vendor_checksum"]},
+              {"required": ["hash_reputation"]}
+            ]
+          },
+          "oneOf": [
+            {
+              "required": ["notarization"],
+              "properties": {
+                "result": {"enum": ["pass", "fail"]},
+                "context": {"properties": {"tool": {"enum": ["spctl", "syspolicy_check"]}}},
+                "notarization": {"required": ["matches_manifest"]}
+              },
+              "if": {"properties": {"result": {"const": "pass"}}, "required": ["result"]},
+              "then": {"properties": {"notarization": {"properties": {"matches_manifest": {"const": true}}}}},
+              "else": {"properties": {"notarization": {"properties": {"matches_manifest": {"const": false}}}}}
+            },
+            {
+              "required": ["notarization"],
+              "properties": {
+                "result": {"const": "recorded"},
+                "notarization": {"not": {"required": ["matches_manifest"]}}
+              }
+            },
+            {
+              "required": ["reason"],
+              "properties": {"result": {"enum": ["error", "skipped"]}},
+              "not": {"anyOf": [{"required": ["notarization"]}]}
+            }
+          ]
+        },
+        {
+          "properties": {
+            "check": {"const": "availability"},
+            "context": {
+              "type": "object",
+              "properties": {"url": {"$ref": "#/$defs/HTTPS"}, "audience": {"$ref": "#/$defs/Text"}},
+              "required": ["url"],
+              "additionalProperties": false
+            }
+          },
+          "not": {
+            "anyOf": [
+              {"required": ["signature"]},
+              {"required": ["notarization"]},
+              {"required": ["vendor_checksum"]},
+              {"required": ["hash_reputation"]}
+            ]
+          },
+          "oneOf": [
+            {
+              "required": ["availability"],
+              "properties": {"result": {"enum": ["pass", "fail"]}},
+              "if": {"properties": {"result": {"const": "pass"}}, "required": ["result"]},
+              "then": {"properties": {"availability": {"required": ["served_sha256"]}}},
+              "else": {"required": ["reason"]}
+            },
+            {
+              "required": ["reason"],
+              "properties": {"result": {"enum": ["error", "skipped"]}},
+              "not": {"anyOf": [{"required": ["availability"]}]}
+            }
+          ]
+        },
+        {
+          "properties": {
+            "check": {"const": "vendor_checksum"},
+            "context": {
+              "type": "object",
+              "properties": {
+                "source": {"$ref": "#/$defs/HTTPS"},
+                "entry": {"$ref": "#/$defs/Text"},
+                "algorithm": {"$ref": "#/$defs/Text"}
+              },
+              "required": ["source", "entry", "algorithm"],
+              "additionalProperties": false
+            }
+          },
+          "not": {
+            "anyOf": [
+              {"required": ["signature"]},
+              {"required": ["notarization"]},
+              {"required": ["availability"]},
+              {"required": ["hash_reputation"]}
+            ]
+          },
+          "oneOf": [
+            {
+              "required": ["vendor_checksum"],
+              "properties": {"result": {"enum": ["pass", "fail"]}},
+              "if": {"properties": {"result": {"const": "pass"}}, "required": ["result"]},
+              "then": {"properties": {"vendor_checksum": {"properties": {"matches": {"const": true}}}}},
+              "else": {"properties": {"vendor_checksum": {"properties": {"matches": {"const": false}}}}}
+            },
+            {
+              "required": ["reason"],
+              "properties": {"result": {"enum": ["error", "skipped"]}},
+              "not": {"anyOf": [{"required": ["vendor_checksum"]}]}
+            }
+          ]
+        },
+        {
+          "properties": {
+            "check": {"const": "hash_reputation"},
+            "context": {
+              "type": "object",
+              "properties": {"provider": {"$ref": "#/$defs/Slug"}},
+              "required": ["provider"],
+              "additionalProperties": false
+            }
+          },
+          "not": {
+            "anyOf": [
+              {"required": ["signature"]},
+              {"required": ["notarization"]},
+              {"required": ["availability"]},
+              {"required": ["vendor_checksum"]}
+            ]
+          },
+          "oneOf": [
+            {
+              "required": ["hash_reputation"],
+              "properties": {
+                "result": {"enum": ["recorded"]},
+                "hash_reputation": {"properties": {"known": {"const": true}}}
+              }
+            },
+            {
+              "required": ["reason"],
+              "properties": {"result": {"enum": ["error", "skipped"]}},
+              "if": {"properties": {"reason": {"const": "unknown_digest"}}, "required": ["reason"]},
+              "then": {
+                "required": ["hash_reputation"],
+                "properties": {
+                  "result": {"const": "skipped"},
+                  "hash_reputation": {"properties": {"known": {"const": false}}}
+                }
+              },
+              "else": {"not": {"anyOf": [{"required": ["hash_reputation"]}]}}
+            }
+          ]
+        }
+      ],
+      "allOf": [
+        {
+          "if": {"properties": {"check": {"const": "notarization"}}, "required": ["check"]},
+          "then": {
+            "properties": {
+              "checker": {
+                "required": ["os_build"],
+                "properties": {"runner": {"type": "string", "pattern": "^macos/.+$"}}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Notice": {
+      "type": "object",
+      "properties": {
+        "schema": {"const": "appupdateregistry/v0"},
+        "kind": {"const": "Notice"},
+        "type": {"enum": ["withdrawn", "reinstated", "signer_transition"]},
+        "product": {"$ref": "#/$defs/ProductID"},
+        "channel": {"$ref": "#/$defs/Slug"},
+        "version": {"$ref": "#/$defs/Text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "platform": {"$ref": "#/$defs/Platform"},
+        "artifact_id": {"$ref": "#/$defs/Slug"},
+        "sha256": {"$ref": "#/$defs/SHA256"},
+        "previous_manifest_sha256": {"$ref": "#/$defs/SHA256"},
+        "next_manifest_sha256": {"$ref": "#/$defs/SHA256"},
+        "withdrawal_sha256": {"$ref": "#/$defs/SHA256"},
+        "reason": {"$ref": "#/$defs/Text"},
+        "issued_at": {"$ref": "#/$defs/UTC"},
+        "issued_by": {"$ref": "#/$defs/Text"},
+        "ref": {"$ref": "#/$defs/Text"},
+        "ext": {"$ref": "#/$defs/Extensions"}
+      },
+      "required": ["schema", "kind", "type", "product", "reason", "issued_at", "issued_by", "ref"],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {"type": {"const": "withdrawn"}},
+          "required": ["channel", "version"],
+          "not": {
+            "anyOf": [
+              {"required": ["previous_manifest_sha256"]},
+              {"required": ["next_manifest_sha256"]},
+              {"required": ["withdrawal_sha256"]}
+            ]
+          },
+          "oneOf": [
+            {
+              "not": {
+                "anyOf": [
+                  {"required": ["platform"]},
+                  {"required": ["artifact_id"]},
+                  {"required": ["sha256"]},
+                  {"required": ["revision"]}
+                ]
+              }
+            },
+            {"required": ["platform", "artifact_id", "sha256", "revision"]}
+          ]
+        },
+        {
+          "properties": {"type": {"const": "reinstated"}},
+          "required": ["withdrawal_sha256"],
+          "not": {
+            "anyOf": [
+              {"required": ["platform"]},
+              {"required": ["artifact_id"]},
+              {"required": ["sha256"]},
+              {"required": ["revision"]},
+              {"required": ["previous_manifest_sha256"]},
+              {"required": ["next_manifest_sha256"]},
+              {"required": ["channel"]},
+              {"required": ["version"]}
+            ]
+          }
+        },
+        {
+          "properties": {"type": {"const": "signer_transition"}},
+          "required": ["platform", "previous_manifest_sha256", "next_manifest_sha256"],
+          "not": {
+            "anyOf": [
+              {"required": ["channel"]},
+              {"required": ["version"]},
+              {"required": ["artifact_id"]},
+              {"required": ["revision"]},
+              {"required": ["sha256"]},
+              {"required": ["withdrawal_sha256"]}
+            ]
+          }
+        }
+      ]
+    },
+    "ViewArtifact": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/Slug"},
+        "arch": {"$ref": "#/$defs/Arch"},
+        "type": {"enum": ["pkg", "dmg", "zip", "msi", "exe", "msix"]},
+        "scope": {"enum": ["machine", "user"]},
+        "payload": {"enum": ["app", "pkg"]},
+        "installer": {"$ref": "#/$defs/Text"},
+        "role": {"enum": ["full", "bootstrapper"]},
+        "url": {"$ref": "#/$defs/HTTPS"},
+        "url_kind": {"enum": ["versioned", "rolling"]},
+        "obtain": {"const": "vendor_portal"},
+        "platform": {"$ref": "#/$defs/Platform"},
+        "feed_id": {"$ref": "#/$defs/Slug"},
+        "product_manifest_sha256": {"$ref": "#/$defs/SHA256"},
+        "first_seen": {"$ref": "#/$defs/UTC"},
+        "released_at": {"$ref": "#/$defs/Date"},
+        "min_os": {"$ref": "#/$defs/Text"},
+        "size": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "digests": {"$ref": "#/$defs/Digests"},
+        "digest_origin": {"enum": ["computed", "contributed"]},
+        "version_binding": {"$ref": "#/$defs/VersionBinding"},
+        "installs": {"type": "array", "items": {"$ref": "#/$defs/Install"}, "minItems": 0, "uniqueItems": true},
+        "sources": {"type": "array", "items": {"$ref": "#/$defs/SourceStatement"}, "minItems": 1, "uniqueItems": true},
+        "checks": {
+          "type": "object",
+          "properties": {
+            "signature": {"allOf": [{"$ref": "#/$defs/Evidence"}, {"properties": {"check": {"const": "signature"}}}]},
+            "notarization": {"allOf": [{"$ref": "#/$defs/Evidence"}, {"properties": {"check": {"const": "notarization"}}}]},
+            "availability": {"allOf": [{"$ref": "#/$defs/Evidence"}, {"properties": {"check": {"const": "availability"}}}]},
+            "vendor_checksum": {
+              "allOf": [{"$ref": "#/$defs/Evidence"}, {"properties": {"check": {"const": "vendor_checksum"}}}]
+            },
+            "hash_reputation": {
+              "allOf": [{"$ref": "#/$defs/Evidence"}, {"properties": {"check": {"const": "hash_reputation"}}}]
+            }
+          },
+          "additionalProperties": false
+        },
+        "flags": {"$ref": "#/$defs/Flags"},
+        "last_checked_at": {
+          "type": "object",
+          "properties": {
+            "signature": {"$ref": "#/$defs/UTC"},
+            "notarization": {"$ref": "#/$defs/UTC"},
+            "availability": {"$ref": "#/$defs/UTC"},
+            "vendor_checksum": {"$ref": "#/$defs/UTC"},
+            "hash_reputation": {"$ref": "#/$defs/UTC"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "arch",
+        "type",
+        "scope",
+        "platform",
+        "feed_id",
+        "product_manifest_sha256",
+        "first_seen",
+        "digests",
+        "digest_origin",
+        "version_binding",
+        "sources",
+        "checks",
+        "flags",
+        "last_checked_at"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"digest_origin": {"const": "contributed"}}, "required": ["digest_origin"]},
+          "then": {
+            "required": ["obtain"],
+            "not": {"anyOf": [{"required": ["url"]}, {"required": ["url_kind"]}]},
+            "properties": {"version_binding": {"properties": {"method": {"const": "contributor_claim"}}}}
+          },
+          "else": {
+            "required": ["url", "url_kind"],
+            "not": {"anyOf": [{"required": ["obtain"]}]},
+            "properties": {
+              "version_binding": {
+                "properties": {"method": {"enum": ["package_metadata", "vendor_digest", "versioned_reference"]}}
+              }
+            }
+          }
+        },
+        {
+          "if": {"properties": {"url_kind": {"const": "rolling"}}, "required": ["url_kind"]},
+          "then": {
+            "properties": {"version_binding": {"properties": {"method": {"enum": ["package_metadata", "vendor_digest"]}}}}
+          }
+        }
+      ]
+    },
+    "ReleaseView": {
+      "type": "object",
+      "properties": {
+        "schema": {"const": "appupdateregistry/v0"},
+        "kind": {"const": "ReleaseView"},
+        "product": {"$ref": "#/$defs/ProductID"},
+        "channel": {"$ref": "#/$defs/Slug"},
+        "version": {"$ref": "#/$defs/Text"},
+        "version_key": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+          "minItems": 1
+        },
+        "revision": {"$ref": "#/$defs/Revision"},
+        "first_seen": {"$ref": "#/$defs/UTC"},
+        "released_at": {"$ref": "#/$defs/Date"},
+        "notes_url": {"$ref": "#/$defs/HTTPS"},
+        "generated_at": {"$ref": "#/$defs/UTC"},
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/ViewArtifact"}, "minItems": 1, "uniqueItems": true},
+        "notices": {"type": "array", "items": {"$ref": "#/$defs/Notice"}, "minItems": 0, "uniqueItems": true},
+        "ext": {"$ref": "#/$defs/Extensions"}
+      },
+      "required": [
+        "schema",
+        "kind",
+        "product",
+        "channel",
+        "version",
+        "revision",
+        "first_seen",
+        "artifacts",
+        "generated_at",
+        "notices"
+      ],
+      "additionalProperties": false
+    },
+    "ViewPath": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*/(?:[0-9]+(?:\\.[0-9]+)*|~[A-Za-z0-9_-]+))?\\.json$"
+    },
+    "ProductViewPath": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*\\.json$"},
+    "FreshnessMap": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/SHA256"},
+      "additionalProperties": {"$ref": "#/$defs/UTC"}
+    },
+    "LatestEntry": {
+      "type": "object",
+      "properties": {
+        "platform": {"$ref": "#/$defs/Platform"},
+        "arch": {"$ref": "#/$defs/Arch"},
+        "artifact": {"$ref": "#/$defs/Slug"},
+        "version": {"$ref": "#/$defs/Text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "url": {"$ref": "#/$defs/HTTPS"},
+        "obtain": {"const": "vendor_portal"},
+        "sha256": {"$ref": "#/$defs/SHA256"},
+        "checks": {
+          "type": "object",
+          "properties": {
+            "signature": {"$ref": "#/$defs/Result"},
+            "notarization": {"$ref": "#/$defs/Result"},
+            "availability": {"$ref": "#/$defs/Result"},
+            "vendor_checksum": {"$ref": "#/$defs/Result"},
+            "hash_reputation": {"$ref": "#/$defs/Result"}
+          },
+          "additionalProperties": false
+        },
+        "flags": {"$ref": "#/$defs/Flags"},
+        "basis": {"enum": ["computed", "vendor_stated"]},
+        "release": {"$ref": "#/$defs/ViewPath"}
+      },
+      "required": ["platform", "arch", "artifact", "version", "revision", "sha256", "checks", "flags", "basis", "release"],
+      "additionalProperties": false,
+      "oneOf": [{"required": ["url"]}, {"required": ["obtain"]}]
+    },
+    "VersionLine": {
+      "type": "object",
+      "properties": {
+        "version": {"$ref": "#/$defs/Text"},
+        "first_seen": {"$ref": "#/$defs/UTC"},
+        "platforms": {"type": "array", "items": {"$ref": "#/$defs/Platform"}, "minItems": 1, "uniqueItems": true},
+        "flags": {"$ref": "#/$defs/Flags"},
+        "release": {"$ref": "#/$defs/ViewPath"},
+        "sha256": {"$ref": "#/$defs/SHA256"}
+      },
+      "required": ["version", "first_seen", "platforms", "flags", "release", "sha256"],
+      "additionalProperties": false
+    },
+    "ChannelView": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/Slug"},
+        "track": {"enum": ["stable", "beta", "dev", "lts"]},
+        "version_scheme": {"enum": ["semver", "dotted", "calver", "opaque"]},
+        "comparator_revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "latest": {"type": "array", "items": {"$ref": "#/$defs/LatestEntry"}, "minItems": 0, "uniqueItems": true},
+        "versions": {"type": "array", "items": {"$ref": "#/$defs/VersionLine"}, "minItems": 0, "uniqueItems": true}
+      },
+      "required": ["id", "track", "version_scheme", "comparator_revision", "latest", "versions"],
+      "additionalProperties": false,
+      "if": {"properties": {"version_scheme": {"const": "opaque"}}, "required": ["version_scheme"]},
+      "then": {"properties": {"latest": {"items": {"properties": {"basis": {"const": "vendor_stated"}}}}}},
+      "else": {"properties": {"latest": {"items": {"properties": {"basis": {"const": "computed"}}}}}}
+    },
+    "ProductView": {
+      "type": "object",
+      "properties": {
+        "schema": {"const": "appupdateregistry/v0"},
+        "kind": {"const": "ProductView"},
+        "generated_at": {"$ref": "#/$defs/UTC"},
+        "product": {"$ref": "#/$defs/ProductFacts"},
+        "channels": {"type": "array", "items": {"$ref": "#/$defs/ChannelView"}, "minItems": 0, "uniqueItems": true},
+        "ext": {"$ref": "#/$defs/Extensions"}
+      },
+      "required": ["schema", "kind", "generated_at", "product", "channels"],
+      "additionalProperties": false,
+      "if": {"properties": {"product": {"properties": {"lifecycle": {"const": "moved"}}}}},
+      "then": {"properties": {"channels": {"maxItems": 0}}},
+      "else": {"properties": {"channels": {"minItems": 1}}}
+    },
+    "RecordInventory": {
+      "type": "object",
+      "properties": {
+        "year": {"type": "integer", "minimum": 2000, "maximum": 9999},
+        "base_url": {"allOf": [{"$ref": "#/$defs/HTTPS"}, {"pattern": "/$"}]},
+        "tree_digest": {"$ref": "#/$defs/SHA256"}
+      },
+      "required": ["year", "base_url", "tree_digest"],
+      "additionalProperties": false
+    },
+    "Index": {
+      "type": "object",
+      "properties": {
+        "schema": {"const": "appupdateregistry/v0"},
+        "kind": {"const": "Index"},
+        "sequence": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "generated_at": {"$ref": "#/$defs/UTC"},
+        "expires_at": {"$ref": "#/$defs/UTC"},
+        "base_url": {"allOf": [{"$ref": "#/$defs/HTTPS"}, {"pattern": "/$"}]},
+        "products_commit": {"type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$"},
+        "current": {"$ref": "#/$defs/RecordInventory"},
+        "archives": {"type": "array", "items": {"$ref": "#/$defs/RecordInventory"}, "minItems": 0, "uniqueItems": true},
+        "freshness": {
+          "type": "object",
+          "properties": {"path": {"const": "freshness.json"}, "sha256": {"$ref": "#/$defs/SHA256"}},
+          "required": ["path", "sha256"],
+          "additionalProperties": false
+        },
+        "views": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {"path": {"$ref": "#/$defs/ProductViewPath"}, "sha256": {"$ref": "#/$defs/SHA256"}},
+            "required": ["path", "sha256"],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "ext": {"$ref": "#/$defs/Extensions"}
+      },
+      "required": [
+        "schema",
+        "kind",
+        "sequence",
+        "generated_at",
+        "expires_at",
+        "base_url",
+        "products_commit",
+        "current",
+        "archives",
+        "freshness",
+        "views"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

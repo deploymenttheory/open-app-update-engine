@@ -40,7 +40,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		},
 	}
 	config.AddFlags(root.PersistentFlags())
-	root.AddCommand(configCommand())
+	root.AddCommand(configCommand(), validateCommand())
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.SetArgs(append([]string{}, args...))
 	root.SetOut(stdout)

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 # Changes to these can affect any job.
-SHARED = {".github/workflows/ci.yml", "scripts/dev.py"}
+SHARED = {".github/workflows/ci.yml", "scripts/dev.py", "scripts/models.py"}
 
 # Go is skipped only for files known not to matter, because Go code can embed or
 # test against files of any type.

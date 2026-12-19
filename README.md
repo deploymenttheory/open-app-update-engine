@@ -61,6 +61,23 @@ REGISTRY_PLATFORM=windows ./bin/registryctl config --config job.yaml --format ta
 ./bin/registryctl config --product mozilla/firefox --product microsoft/powershell
 ```
 
+## Validate local manifests
+
+Point the worker at a local checkout of the registry. The command validates complete v0 Product
+documents and reports the selected product IDs. No vendor access is needed.
+
+```sh
+./bin/registryctl validate --products ../open-app-update-registry/products
+./bin/registryctl validate --products ../open-app-update-registry/products --product mozilla/firefox --format table
+```
+
+The [input pins](internal/registry/testdata/v0/source.json) identify the exact public commit, checksums and
+generator revision. After reviewing changes to the [public contract](https://github.com/deploymenttheory/open-app-update-registry/tree/d522bda7b4c4b4d7e21a95245841cb12e93e3377/docs/v0),
+update the pinned files and checksums together. Run `make generate` twice and review the generated diff.
+The build checks for drift without writing files. The schema validates each complete document before decoding
+the generated Go models. Signature inputs use the original JSON data with RFC 8785 canonicalisation.
+Keep version-like strings and timestamps quoted in YAML. Collection-wide identity and history checks are tracked separately.
+
 ## Development
 
 Use Python 3.12 or later for the repository checks.

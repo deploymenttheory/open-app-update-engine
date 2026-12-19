@@ -12,3 +12,4 @@
 Makefile text eol=lf
 go.mod text eol=lf
 go.sum text eol=lf
+internal/registry/testdata/v0/validation.md text eol=lf

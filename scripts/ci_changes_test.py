@@ -38,6 +38,7 @@ class DecideTest(unittest.TestCase):
     def test_runs_everything_for_shared_files(self):
         self.assert_jobs([".github/workflows/ci.yml"], go=True, python=True)
         self.assert_jobs(["scripts/dev.py"], go=True, python=True)
+        self.assert_jobs(["scripts/models.py"], go=True, python=True)
 
     def test_one_relevant_file_is_enough(self):
         self.assert_jobs(["README.md", "main.go"], go=True, python=False)
