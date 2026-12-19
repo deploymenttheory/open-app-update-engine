@@ -1,4 +1,11 @@
 {
+  "policy": "json-v1",
+  "origins": {"json": ["https://product-details.mozilla.org"]},
+  "limits": {"fetches": 4, "pages": 2, "bytes": 131072, "candidates": 32, "cost": 10000},
+  "selections": {
+    "mozilla/firefox/stable/macos/pkg": {"locale": "en-US", "os": "mac"},
+    "mozilla/firefox/stable/windows/msi-x64": {"locale": "en-US", "os": "win64"}
+  },
   "grouping": {
     "mozilla/firefox": "https://archive.mozilla.org/pub/firefox/releases/120.0/ lists both mac and win64 distributions of the same Firefox release.",
     "microsoft/powershell": "https://github.com/PowerShell/PowerShell/releases/tag/v7.6.0 lists the macOS arm64 PKG and Windows x64 MSI together."

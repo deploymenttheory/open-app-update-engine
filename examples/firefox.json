@@ -1,0 +1,8 @@
+{
+  "seen_at": "2026-01-02T03:04:05Z",
+  "pages": {
+    "https://product-details.mozilla.org/1.0/firefox_versions.json": {
+      "body": {"LATEST_FIREFOX_VERSION": "120.0"}
+    }
+  }
+}
