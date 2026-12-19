@@ -15,7 +15,7 @@ import (
 var (
 	errUnavailable = errors.New("source unavailable")
 	errReplay      = errors.New(
-		"discover requires --profile with either --fixture or --live --source json",
+		"discover requires --profile with either --fixture or --live and an explicit --source",
 	)
 )
 
@@ -24,7 +24,7 @@ func sourceSettings(cmd *cobra.Command) (config.Settings, error) {
 	if err != nil {
 		return s, fmt.Errorf("resolve settings: %w", err)
 	}
-	if s.Source != "" && s.Source != "json" {
+	if s.Source != "" && s.Source != "json" && s.Source != "github" {
 		return s, fmt.Errorf("%w: %s", errUnavailable, s.Source)
 	}
 	return s, nil
@@ -40,13 +40,33 @@ func sourcesCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			type capability struct {
+				Strategy string `json:"strategy"`
+				Mode     string `json:"mode"`
+			}
+			entries := []capability{
+				{"json", "fixture"},
+				{"json", "live"},
+				{"github", "fixture"},
+				{"github", "live"},
+			}
+			list := make([]capability, 0, len(entries))
+			for _, entry := range entries {
+				if s.Source == "" || entry.Strategy == s.Source {
+					list = append(list, entry)
+				}
+			}
 			if s.Format == "table" {
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), "json\tfixture\njson\tlive")
+				for _, entry := range list {
+					if _, err = fmt.Fprintln(
+						cmd.OutOrStdout(),
+						entry.Strategy+"\t"+entry.Mode,
+					); err != nil {
+						break
+					}
+				}
 			} else {
-				err = json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"sources": []struct {
-					Strategy string `json:"strategy"`
-					Mode     string `json:"mode"`
-				}{{"json", "fixture"}, {"json", "live"}}})
+				err = json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"sources": list})
 			}
 			if err != nil {
 				return fmt.Errorf("write sources: %w", err)
@@ -59,12 +79,12 @@ func sourcesCommand() *cobra.Command {
 func discoverCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "discover",
-		Short: "Discover candidates from a recording or an approved vendor feed",
+		Short: "Discover candidates from a recording or an approved source",
 		Args:  cobra.NoArgs,
 		RunE:  discover,
 	}
 	cmd.Flags().String("profile", "", "reviewed collector profile")
-	cmd.Flags().Bool("live", false, "request approved vendor JSON metadata over HTTPS")
+	cmd.Flags().Bool("live", false, "request metadata from the selected source over HTTPS")
 	cmd.Flags().String("fixture", "", "offline feed recording")
 	return cmd
 }
@@ -74,20 +94,9 @@ func discover(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	profile := cmd.Flags().Lookup("profile").Value.String()
-	fixture := cmd.Flags().Lookup("fixture").Value.String()
-	live := cmd.Flags().Lookup("live").Value.String() == "true"
-	if profile == "" || live == (fixture != "") || live && s.Source != "json" {
-		return errReplay
-	}
-	var r *discovery.Replay
-	if live {
-		r, err = discovery.OpenVendorJSON(profile)
-	} else {
-		r, err = discovery.Open(profile, fixture)
-	}
+	r, err := openDiscovery(cmd, s)
 	if err != nil {
-		return fmt.Errorf("open replay: %w", err)
+		return err
 	}
 	products, err := readTree(cmd.Context(), s.Products, false)
 	if err != nil {
@@ -171,4 +180,25 @@ func writeFeeds(cmd *cobra.Command, format string, feeds []discovery.FeedResult)
 		return fmt.Errorf("write candidates: %w", err)
 	}
 	return nil
+}
+
+func openDiscovery(cmd *cobra.Command, s config.Settings) (*discovery.Replay, error) {
+	profile := cmd.Flags().Lookup("profile").Value.String()
+	fixture := cmd.Flags().Lookup("fixture").Value.String()
+	live := cmd.Flags().Lookup("live").Value.String() == "true"
+	if profile == "" || live == (fixture != "") || live && s.Source == "" {
+		return nil, errReplay
+	}
+	var r *discovery.Replay
+	var err error
+	if live {
+		r, err = discovery.OpenLive(profile, s.Source)
+	} else {
+		r, err = discovery.Open(profile, fixture)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open replay: %w", err)
+	}
+
+	return r, nil
 }

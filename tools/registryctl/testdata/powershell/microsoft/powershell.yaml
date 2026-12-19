@@ -1,0 +1,71 @@
+schema: appupdateregistry/v0
+kind: Product
+id: microsoft/powershell
+type: app
+name: PowerShell
+vendor:
+  name: Microsoft Corporation
+  homepage: https://www.microsoft.com/
+homepage: https://github.com/PowerShell/PowerShell
+categories: [shell]
+access: public
+lifecycle: active
+platforms:
+  macos:
+    identity:
+      bundle_ids: [com.microsoft.powershell]
+      pkg_ids: [com.microsoft.powershell]
+    signing:
+      method: developer_id
+      team_ids: [UBF8T346G9]
+    download_hosts: [github.com, release-assets.githubusercontent.com]
+  windows:
+    identity:
+      arp:
+        - name: PowerShell 7-x64
+          publisher: Microsoft Corporation
+    signing:
+      method: authenticode
+      signers:
+        - subject_o: Microsoft Corporation
+    download_hosts: [github.com, release-assets.githubusercontent.com]
+external:
+  winget: [Microsoft.PowerShell]
+  chocolatey: [powershell-core]
+channels:
+  - id: stable
+    track: stable
+    version_scheme: semver
+    feeds:
+      - id: powershell-macos
+        platform: macos
+        discover:
+          strategy: github
+          params:
+            repo: PowerShell/PowerShell
+          select: >-
+            doc.filter(r, !r.draft && !r.prerelease && r.tag_name.matches("^v[0-9]+[.][0-9]+[.][0-9]+$"))
+            .map(r, r.assets.filter(a, a.name == "powershell-" + r.tag_name.substring(1) + "-osx-arm64.pkg")
+            .map(a, {"version": r.tag_name.substring(1), "artifacts": {"pkg-arm64": {"url": a.browser_download_url}}})).flatten()
+        artifacts:
+          - id: pkg-arm64
+            arch: arm64
+            type: pkg
+            scope: machine
+            url_kind: versioned
+      - id: powershell-windows
+        platform: windows
+        discover:
+          strategy: github
+          params:
+            repo: PowerShell/PowerShell
+          select: >-
+            doc.filter(r, !r.draft && !r.prerelease && r.tag_name.matches("^v[0-9]+[.][0-9]+[.][0-9]+$"))
+            .map(r, r.assets.filter(a, a.name == "PowerShell-" + r.tag_name.substring(1) + "-win-x64.msi")
+            .map(a, {"version": r.tag_name.substring(1), "artifacts": {"msi-x64": {"url": a.browser_download_url}}})).flatten()
+        artifacts:
+          - id: msi-x64
+            arch: x64
+            type: msi
+            scope: machine
+            url_kind: versioned

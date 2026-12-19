@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/deploymenttheory/open-app-update-engine/internal/discovery/adapters/github"
 	"github.com/deploymenttheory/open-app-update-engine/internal/registry"
 )
 
@@ -55,7 +56,7 @@ type page struct {
 	Redirect string            `json:"redirect"`
 }
 type Replay struct {
-	live       bool
+	liveSource string
 	profile    profile
 	fixture    recording
 	profileRef string
@@ -70,14 +71,17 @@ type selector struct {
 func reference(data []byte) string { return fmt.Sprintf("sha256:%x", sha256.Sum256(data)) }
 
 func Open(profilePath, fixturePath string) (*Replay, error) {
-	return open(profilePath, fixturePath, false)
+	return open(profilePath, fixturePath, "")
 }
 
-func OpenVendorJSON(profilePath string) (*Replay, error) {
-	return open(profilePath, "", true)
+func OpenLive(profilePath, source string) (*Replay, error) {
+	if source == "" {
+		return nil, errUnavailable
+	}
+	return open(profilePath, "", source)
 }
 
-func open(profilePath, fixturePath string, live bool) (*Replay, error) {
+func open(profilePath, fixturePath, source string) (*Replay, error) {
 	var r Replay
 	raw, err := readInput(profilePath, 1<<20)
 	if err != nil || jsonv2.Unmarshal(raw, &r.profile, jsonv2.RejectUnknownMembers(true)) != nil ||
@@ -86,8 +90,9 @@ func open(profilePath, fixturePath string, live bool) (*Replay, error) {
 		return nil, errProfile
 	}
 	r.profileRef = reference(raw)
-	if live {
-		r.live = true
+	if source != "" {
+		r.liveSource = source
+		r.fixture.SeenAt = time.Now().UTC()
 		return &r, nil
 	}
 	data, err := readInput(fixturePath, 32<<20)
@@ -115,27 +120,29 @@ type claim struct {
 	Digest *Digest `json:"digest"`
 }
 type candidate struct {
-	Version    string           `json:"version"`
-	Current    bool             `json:"current"`
-	ReleasedAt *time.Time       `json:"released_at"`
-	NotesURL   string           `json:"notes_url"`
-	Artifacts  map[string]claim `json:"artifacts"`
+	Evidence   map[string]string `json:"-"`
+	Version    string            `json:"version"`
+	Current    bool              `json:"current"`
+	ReleasedAt *time.Time        `json:"released_at"`
+	NotesURL   string            `json:"notes_url"`
+	Artifacts  map[string]claim  `json:"artifacts"`
 }
 type Result struct {
-	Reported   []string      `json:"reported_versions,omitempty"`
-	Target     string        `json:"target"`
-	Arch       registry.Arch `json:"arch"`
-	Version    string        `json:"version"`
-	Current    bool          `json:"current"`
-	SeenAt     time.Time     `json:"seen_at"`
-	Source     string        `json:"source"`
-	Ref        string        `json:"ref"`
-	Profile    string        `json:"profile"`
-	URL        string        `json:"url"`
-	URLKind    string        `json:"url_kind"`
-	Digest     *Digest       `json:"digest,omitempty"`
-	ReleasedAt *time.Time    `json:"released_at,omitempty"`
-	NotesURL   string        `json:"notes_url,omitempty"`
+	Evidence   map[string]string `json:"evidence,omitempty"`
+	Reported   []string          `json:"reported_versions,omitempty"`
+	Target     string            `json:"target"`
+	Arch       registry.Arch     `json:"arch"`
+	Version    string            `json:"version"`
+	Current    bool              `json:"current"`
+	SeenAt     time.Time         `json:"seen_at"`
+	Source     string            `json:"source"`
+	Ref        string            `json:"ref"`
+	Profile    string            `json:"profile"`
+	URL        string            `json:"url"`
+	URLKind    string            `json:"url_kind"`
+	Digest     *Digest           `json:"digest,omitempty"`
+	ReleasedAt *time.Time        `json:"released_at,omitempty"`
+	NotesURL   string            `json:"notes_url,omitempty"`
 }
 type FeedResult struct {
 	Key        string   `json:"key"`
@@ -155,7 +162,14 @@ func (r *Replay) Discover(
 	if json.Unmarshal(f.Discover, &s) != nil {
 		return result, errRecording
 	}
-	if s.Strategy != "json" {
+	if s.Strategy == "github" && s.Params["repo"] == github.Repository && s.Select != "" {
+		s.URL = github.Releases
+		if r.liveSource == "github" && r.fixture.Pages == nil {
+			if err := r.loadReleases(ctx); err != nil {
+				return result, err
+			}
+		}
+	} else if s.Strategy != "json" {
 		return result, fmt.Errorf("%w: %s", errUnavailable, s.Strategy)
 	}
 	b, err := r.collect(ctx, s)
@@ -173,7 +187,7 @@ func (r *Replay) Discover(
 		hosts = p.Platforms.Windows.DownloadHosts
 	}
 	seenAt := r.fixture.SeenAt
-	if r.live {
+	if r.liveSource == "json" {
 		seenAt = time.Now().UTC()
 	}
 	resolved := map[[2]string]bool{}
@@ -224,6 +238,7 @@ func (r *Replay) Discover(
 				result.Candidates,
 				Result{
 					Target:     key,
+					Evidence:   row.Evidence,
 					Arch:       a.Arch,
 					Version:    version,
 					Reported:   reported,
