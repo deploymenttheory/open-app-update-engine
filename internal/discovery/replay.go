@@ -55,6 +55,7 @@ type page struct {
 	Redirect string            `json:"redirect"`
 }
 type Replay struct {
+	live       bool
 	profile    profile
 	fixture    recording
 	profileRef string
@@ -69,6 +70,14 @@ type selector struct {
 func reference(data []byte) string { return fmt.Sprintf("sha256:%x", sha256.Sum256(data)) }
 
 func Open(profilePath, fixturePath string) (*Replay, error) {
+	return open(profilePath, fixturePath, false)
+}
+
+func OpenVendorJSON(profilePath string) (*Replay, error) {
+	return open(profilePath, "", true)
+}
+
+func open(profilePath, fixturePath string, live bool) (*Replay, error) {
 	var r Replay
 	raw, err := readInput(profilePath, 1<<20)
 	if err != nil || jsonv2.Unmarshal(raw, &r.profile, jsonv2.RejectUnknownMembers(true)) != nil ||
@@ -77,6 +86,10 @@ func Open(profilePath, fixturePath string) (*Replay, error) {
 		return nil, errProfile
 	}
 	r.profileRef = reference(raw)
+	if live {
+		r.live = true
+		return &r, nil
+	}
 	data, err := readInput(fixturePath, 32<<20)
 	if err != nil || jsonv2.Unmarshal(data, &r.fixture, jsonv2.RejectUnknownMembers(true)) != nil ||
 		r.fixture.SeenAt.IsZero() {
@@ -159,6 +172,10 @@ func (r *Replay) Discover(
 	} else {
 		hosts = p.Platforms.Windows.DownloadHosts
 	}
+	seenAt := r.fixture.SeenAt
+	if r.live {
+		seenAt = time.Now().UTC()
+	}
 	resolved := map[[2]string]bool{}
 	for _, row := range rows {
 		if row.NotesURL != "" {
@@ -211,7 +228,7 @@ func (r *Replay) Discover(
 					Version:    version,
 					Reported:   reported,
 					Current:    row.Current,
-					SeenAt:     r.fixture.SeenAt,
+					SeenAt:     seenAt,
 					Source:     s.URL,
 					Ref:        b.ref,
 					Profile:    r.profileRef,

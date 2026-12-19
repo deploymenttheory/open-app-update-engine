@@ -14,7 +14,9 @@ import (
 
 var (
 	errUnavailable = errors.New("source unavailable")
-	errReplay      = errors.New("discover requires --profile and --fixture for offline JSON replay")
+	errReplay      = errors.New(
+		"discover requires --profile with either --fixture or --live --source json",
+	)
 )
 
 func sourceSettings(cmd *cobra.Command) (config.Settings, error) {
@@ -39,12 +41,12 @@ func sourcesCommand() *cobra.Command {
 				return err
 			}
 			if s.Format == "table" {
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), "json\tfixture")
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), "json\tfixture\njson\tlive")
 			} else {
 				err = json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"sources": []struct {
 					Strategy string `json:"strategy"`
 					Mode     string `json:"mode"`
-				}{{"json", "fixture"}}})
+				}{{"json", "fixture"}, {"json", "live"}}})
 			}
 			if err != nil {
 				return fmt.Errorf("write sources: %w", err)
@@ -57,11 +59,12 @@ func sourcesCommand() *cobra.Command {
 func discoverCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "discover",
-		Short: "Replay a recorded JSON feed",
+		Short: "Discover candidates from a recording or an approved vendor feed",
 		Args:  cobra.NoArgs,
 		RunE:  discover,
 	}
 	cmd.Flags().String("profile", "", "reviewed collector profile")
+	cmd.Flags().Bool("live", false, "request approved vendor JSON metadata over HTTPS")
 	cmd.Flags().String("fixture", "", "offline feed recording")
 	return cmd
 }
@@ -73,10 +76,16 @@ func discover(cmd *cobra.Command, _ []string) error {
 	}
 	profile := cmd.Flags().Lookup("profile").Value.String()
 	fixture := cmd.Flags().Lookup("fixture").Value.String()
-	if profile == "" || fixture == "" {
+	live := cmd.Flags().Lookup("live").Value.String() == "true"
+	if profile == "" || live == (fixture != "") || live && s.Source != "json" {
 		return errReplay
 	}
-	r, err := discovery.Open(profile, fixture)
+	var r *discovery.Replay
+	if live {
+		r, err = discovery.OpenVendorJSON(profile)
+	} else {
+		r, err = discovery.Open(profile, fixture)
+	}
 	if err != nil {
 		return fmt.Errorf("open replay: %w", err)
 	}
