@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
-	"flag"
 	"strings"
 	"testing"
 )
@@ -14,7 +12,7 @@ func TestRunPrintsReleaseVersion(t *testing.T) {
 	t.Cleanup(func() { version = "" })
 
 	var stdout, stderr bytes.Buffer
-	if err := run([]string{"-version"}, &stdout, &stderr); err != nil {
+	if err := run([]string{"--version"}, &stdout, &stderr); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
@@ -29,8 +27,8 @@ func TestRunPrintsUsageWithoutArguments(t *testing.T) {
 		t.Fatalf("run: %v", err)
 	}
 
-	if !strings.Contains(stderr.String(), "-version") {
-		t.Errorf("usage does not mention -version: %q", stderr.String())
+	if !strings.Contains(stdout.String(), "--version") {
+		t.Errorf("usage does not mention --version: %q", stdout.String())
 	}
 }
 
@@ -38,7 +36,7 @@ func TestRunRejectsUnknownFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
 	err := run([]string{"-nope"}, &stdout, &stderr)
-	if err == nil || errors.Is(err, flag.ErrHelp) {
+	if err == nil {
 		t.Errorf("err = %v, want a parse error", err)
 	}
 }

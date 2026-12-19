@@ -1,3 +1,2 @@
-// Package template is a placeholder. Replace it with a summary of what this
-// module does and how to start using it.
-package template
+// Package engine contains the Open App Update Engine, built with go build ./tools/registryctl.
+package engine
