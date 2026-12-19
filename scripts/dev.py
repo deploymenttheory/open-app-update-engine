@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import models
+
 ROOT = Path(__file__).resolve().parent.parent
 COVER = ROOT / "cover"
 GOVULNCHECK = "golang.org/x/vuln/cmd/govulncheck@v1.11.0"
@@ -85,6 +87,11 @@ def fmt(args: argparse.Namespace) -> None:
         run(sys.executable, "-m", "ruff", "check", "--fix", ".")
 
 
+def generate(_args: argparse.Namespace) -> None:
+    """Regenerate registry Go models from pinned schema inputs."""
+    models.generate()
+
+
 def build(args: argparse.Namespace) -> None:
     """Check the module files, then compile and vet every Go package."""
     if "go" not in args.languages:
@@ -98,6 +105,10 @@ def build(args: argparse.Namespace) -> None:
             f"go.mod replaces {names}. Users of this module would not get the replacement; "
             "require a published version instead."
         )
+    try:
+        models.generate(check=True)
+    except ValueError as exc:
+        raise CheckError(str(exc)) from exc
     run("go", "build", "./...")
     run("go", "vet", "./...")
 
@@ -150,7 +161,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
-    for step in (tools, lint, fmt, build, test, vuln, check):
+    for step in (tools, lint, fmt, generate, build, test, vuln, check):
         command = commands.add_parser(step.__name__, help=step.__doc__, description=step.__doc__)
         command.set_defaults(step=step)
         command.add_argument(

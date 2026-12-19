@@ -1,0 +1,10 @@
+{
+  "generator": 1,
+  "repository": "deploymenttheory/open-app-update-registry",
+  "commit": "d522bda7b4c4b4d7e21a95245841cb12e93e3377",
+  "sha256": {
+    "registry.schema.json": "01720cedd71af11bcdddee53af8747aa9c393455072faddc52847d2e85f99a56",
+    "cases.json": "1248dba9a7d1fe89b05b2ad3061b56570054be73dcd092b7d24d1417ad51cfb9",
+    "validation.md": "a95c113964c3372df38f9caa8e003b3a7a47bdf33a110ba6a7aac67263c44ce3"
+  }
+}
