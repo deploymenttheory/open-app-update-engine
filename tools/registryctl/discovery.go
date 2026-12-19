@@ -24,7 +24,8 @@ func sourceSettings(cmd *cobra.Command) (config.Settings, error) {
 	if err != nil {
 		return s, fmt.Errorf("resolve settings: %w", err)
 	}
-	if s.Source != "" && s.Source != "json" && s.Source != "github" {
+	if s.Source != "" && s.Source != "json" && s.Source != "github" &&
+		!discovery.Supports(s.Source) {
 		return s, fmt.Errorf("%w: %s", errUnavailable, s.Source)
 	}
 	return s, nil
@@ -49,6 +50,9 @@ func sourcesCommand() *cobra.Command {
 				{"json", "live"},
 				{"github", "fixture"},
 				{"github", "live"},
+			}
+			for _, name := range discovery.Catalogues() {
+				entries = append(entries, capability{name, discovery.Roles(name)})
 			}
 			list := make([]capability, 0, len(entries))
 			for _, entry := range entries {
@@ -120,15 +124,28 @@ func discover(cmd *cobra.Command, _ []string) error {
 					continue
 				}
 				var d struct {
-					Strategy string `json:"strategy"`
+					Strategy string            `json:"strategy"`
+					Params   map[string]string `json:"params"`
 				}
 				if json.Unmarshal(f.Discover, &d) != nil {
 					return errUnavailable
 				}
-				if s.Source != "" && s.Source != d.Strategy {
-					continue
+				name := s.Source
+				if name == "" && d.Strategy == "derived" {
+					name = d.Params["catalogue"]
 				}
-				result, err := r.Discover(cmd.Context(), s.Output, p, ch, f)
+				var result discovery.FeedResult
+				if discovery.Supports(name) {
+					if !discovery.Platform(name, string(f.Platform)) {
+						continue
+					}
+					result, err = r.Catalogue(cmd.Context(), s.Output, name, p, ch, f)
+				} else {
+					if name != "" && name != d.Strategy {
+						continue
+					}
+					result, err = r.Discover(cmd.Context(), s.Output, p, ch, f)
+				}
 				if err != nil {
 					failures = append(failures, fmt.Errorf("%s: %w", result.Key, err))
 					continue
