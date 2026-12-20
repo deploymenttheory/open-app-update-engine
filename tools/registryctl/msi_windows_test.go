@@ -43,12 +43,19 @@ $db.Commit()
 		t.Fatalf("create inert MSI: %v %s", err, out)
 	}
 	// Check the synthetic fixture independently, after the writer has exited.
-	verify := exec.CommandContext(t.Context(), "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `
+	verify := exec.CommandContext(
+		t.Context(),
+		"powershell.exe",
+		"-NoProfile",
+		"-NonInteractive",
+		"-Command",
+		`
 $ErrorActionPreference='Stop'
 $env:PSModulePath = Join-Path $PSHOME 'Modules'
 $status = (Get-AuthenticodeSignature -LiteralPath $env:FIXTURE_MSI).Status
 if ($status -ne 'NotSigned') { throw "expected NotSigned for fixture, got $status" }
-`)
+`,
+	)
 	verify.Env = cmd.Env
 	if diag, err := verify.CombinedOutput(); err != nil {
 		t.Fatalf("unsigned fixture check: %v %s", err, diag)
