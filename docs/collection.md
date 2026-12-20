@@ -22,10 +22,10 @@ products require the named vendor checksum. Never mark a hosting digest as vendo
 The first command requests the selected installer over HTTPS. Use only for approved runs.
 
 ```sh
-registryctl collect --input job.json --output build/job --platform windows \
+registryctl collect --input job.json --output build/job --platform macos \
   --products ../open-app-update-registry/products --profile profiles/pilot.json \
   --max-bytes 536870912 --timeout 2m
-registryctl inspect --input build/job/inspect.json --output build/result --platform windows \
+registryctl inspect --input build/job/inspect.json --output build/result --platform macos \
   --products ../open-app-update-registry/products --profile profiles/pilot.json
 ```
 
@@ -35,7 +35,30 @@ without an authoritative digest remains pending until inspection establishes the
 A bound file still requires native checks before publication. No step executes the installer.
 
 A successful transfer eligible for inspection also creates a private `inspect.json`
-handoff with a one-use file token valid for 30 minutes. Inspection rechecks SHA-256,
-then removes the temporary file whether the inspector succeeds or fails. Native inspectors
-are registered per platform in follow-up changes. An unavailable inspector fails closed.
+handoff with a one-use file token valid for 30 minutes. Inspection rechecks SHA-256 and the canonical Product digest,
+then removes the temporary file whether the inspector succeeds or fails. An unavailable
+inspector fails closed.
 A successful inspection writes the final observation to the second output directory.
+
+## macOS flat packages
+
+Run both commands on the same macOS worker with Xcode command line tools.
+The first inspector supports `pkg` containers with a Developer ID signing policy.
+It uses `go-macos-pkg` v0.8.0 to read the XAR table of contents, Distribution
+or PackageInfo and the stapled ticket. The table and each XML document have
+a 2 MiB limit. The ticket reader sees at most the last 1 MiB. The inspector
+does not extract payloads or run scripts.
+
+The Distribution product version takes precedence. Otherwise, exactly one
+component must supply a version. The field `pkg.version` supports a reviewed
+`version_from` capture pattern. The observation retains the original
+`package_version` alongside the value used for binding.
+
+The worker checks the installer certificate chain with `pkgutil` and evaluates
+the container with `spctl`. Signature validity and Team ID matching are separate
+facts. With `notarized: true`, acceptance must come from Notarized Developer ID.
+Other assessments and the separate `stapler validate` result are observations
+only. Ticket presence alone cannot establish acceptance. Evidence records in
+`metadata.evidence` identify the file digest, Product digest, runner, OS build,
+worker version and time. Policy conflicts hold the observation. An unreadable
+package or unavailable tool fails inspection.
