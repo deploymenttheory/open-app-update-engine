@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,7 +22,16 @@ type Handoff struct {
 	Expires     time.Time   `json:"expires"`
 }
 
+var (
+	ErrMetadata = errors.New("invalid inspection metadata")
+	ErrTimeout  = errors.New("inspection timeout")
+)
+
 type Metadata struct {
+	ProductCode    string            `json:"product_code,omitempty"` //nolint:tagliatelle // Registry v0 uses snake_case.
+	UpgradeCode    string            `json:"upgrade_code,omitempty"` //nolint:tagliatelle // Registry v0 uses snake_case.
+	Publisher      string            `json:"publisher,omitempty"`
+	Pending        bool              `json:"-"`
 	PackageVersion string            `json:"package_version,omitempty"` //nolint:tagliatelle // Registry v0 uses snake_case.
 	Identifier     string            `json:"identifier,omitempty"`
 	Evidence       []json.RawMessage `json:"evidence,omitempty"`
@@ -99,6 +109,12 @@ func Inspect(ctx context.Context, h Handoff, p Policy, inspect Inspector) (Obser
 		return empty, ErrInspection
 	}
 	metadata, err := inspect(ctx, filepath.Join(dir, file))
+	if errors.Is(err, ErrTimeout) {
+		return empty, ErrTimeout
+	}
+	if errors.Is(err, ErrMetadata) {
+		return empty, ErrMetadata
+	}
 	if err != nil || ctx.Err() != nil {
 		return empty, ErrInspection
 	}
@@ -172,7 +188,7 @@ func (o *Observation) bind(p Policy, m *Metadata) {
 		method = "package_metadata"
 	}
 	if version == "" {
-		if m == nil {
+		if m == nil || m.Pending {
 			o.Status = "pending"
 		}
 		return
