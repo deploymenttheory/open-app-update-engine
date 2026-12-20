@@ -49,6 +49,17 @@ func Compare(input, profilePath string, products []registry.Product) (Comparison
 	if err != nil || jsonv2.Unmarshal(raw, &job, jsonv2.RejectUnknownMembers(true)) != nil {
 		return report, errRecording
 	}
+	return Reconcile(job.Selected, job.Assertions, profilePath, products)
+}
+
+// Reconcile repeats the comparison before admission using the original assertions.
+func Reconcile(
+	selected Result,
+	assertions []Assertion,
+	profilePath string,
+	products []registry.Product,
+) (Comparison, error) {
+	var report Comparison
 	r, err := openProfile(profilePath)
 	if err != nil {
 		return report, err
@@ -56,8 +67,8 @@ func Compare(input, profilePath string, products []registry.Product) (Comparison
 	if err := r.Validate(products); err != nil {
 		return report, err
 	}
-	selected := job.Selected
-	if selected.Profile != r.profileRef || len(job.Assertions) > r.profile.Limits.Candidates {
+
+	if selected.Profile != r.profileRef || len(assertions) > r.profile.Limits.Candidates {
 		return report, errProfile
 	}
 	target, err := r.subject(products, selected)
@@ -65,11 +76,11 @@ func Compare(input, profilePath string, products []registry.Product) (Comparison
 		return report, err
 	}
 	report.Selected = selected
-	report.Assertions = make([]Finding, 0, len(job.Assertions))
+	report.Assertions = make([]Finding, 0, len(assertions))
 	upstream := map[string]bool{}
 	remember(upstream, selected)
 	groups := map[string][]int{}
-	for _, a := range job.Assertions {
+	for _, a := range assertions {
 		hasFailure := strings.TrimSpace(a.Failure) != ""
 		if !Supports(a.Catalogue) || (a.Claim != nil) == hasFailure {
 			return Comparison{}, errRecording

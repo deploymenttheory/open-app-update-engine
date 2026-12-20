@@ -43,14 +43,17 @@ type Job struct {
 }
 
 type Policy struct {
-	Manifest string
-	Spec     registry.ArtifactSpec
-	Signing  json.RawMessage
-	Hosts    []string
-	Unsigned bool
-	Checksum string
-	Versions map[string]string
-	Scheme   string
+	FeedID    registry.Slug
+	Name      string
+	Catalogue string
+	Manifest  string
+	Spec      registry.ArtifactSpec
+	Signing   json.RawMessage
+	Hosts     []string
+	Unsigned  bool
+	Checksum  string
+	Versions  map[string]string
+	Scheme    string
 }
 
 type Availability struct {

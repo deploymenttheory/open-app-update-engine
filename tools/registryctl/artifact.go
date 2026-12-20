@@ -147,20 +147,30 @@ func jobPolicy(
 	s config.Settings,
 	job collection.Job,
 ) (collection.Policy, error) {
-	var p collection.Policy
-	if job.Schema != "artifact/v1" || job.Run == "" || !commitID.MatchString(job.Commit) ||
-		len(job.Claims) == 0 {
-		return p, errStage
+	if s.Platform == "" {
+		return collection.Policy{}, errStage
 	}
-	c := job.Claims[0]
-	parts := strings.Split(c.Target, "/")
-	if len(parts) != 5 || parts[3] != s.Platform ||
-		c.URLKind != "versioned" && c.URLKind != "rolling" {
-		return p, errStage
+	policies, err := loadPolicies(cmd, s)
+	if err != nil {
+		return collection.Policy{}, err
 	}
+	return policies.lookup(job, s.Platform)
+}
+
+type policies struct {
+	products   []registry.Product
+	manifests  map[string][]byte
+	profile    string
+	selections map[string]struct {
+		Versions map[string]string `json:"versions"`
+	}
+}
+
+func loadPolicies(cmd *cobra.Command, s config.Settings) (policies, error) {
+	var all policies
 	raw, err := os.ReadFile(cmd.Flags().Lookup("profile").Value.String())
-	if err != nil || job.Profile != fmt.Sprintf("sha256:%x", sha256.Sum256(raw)) {
-		return p, errStage
+	if err != nil {
+		return all, errStage
 	}
 	var profile struct {
 		Selections map[string]struct {
@@ -169,15 +179,33 @@ func jobPolicy(
 		Grouping map[string]string `json:"grouping"`
 	}
 	if jsonv2.Unmarshal(raw, &profile) != nil {
+		return all, errStage
+	}
+	all.profile = fmt.Sprintf("sha256:%x", sha256.Sum256(raw))
+	all.selections = profile.Selections
+	all.manifests = map[string][]byte{}
+	all.products, err = readProducts(cmd.Context(), s.Products, false, all.manifests)
+	if err != nil || registry.CheckCollection(all.products, nil, profile.Grouping) != nil {
+		return all, errStage
+	}
+	return all, nil
+}
+
+func (all policies) lookup(job collection.Job, platform string) (collection.Policy, error) {
+	var p collection.Policy
+	if job.Schema != "artifact/v1" || job.Run == "" || !commitID.MatchString(job.Commit) ||
+		len(job.Claims) == 0 ||
+		job.Profile != all.profile {
 		return p, errStage
 	}
-	digests := map[string]string{}
-	products, err := readProducts(cmd.Context(), s.Products, false, digests)
-	if err != nil || registry.CheckCollection(products, nil, profile.Grouping) != nil {
+	c := job.Claims[0]
+	parts := strings.Split(c.Target, "/")
+	if len(parts) != 5 || platform != "" && parts[3] != platform ||
+		c.URLKind != "versioned" && c.URLKind != "rolling" {
 		return p, errStage
 	}
-	p, err = targetPolicy(job, products, parts, profile.Selections[c.Target].Versions)
-	p.Manifest = digests[parts[0]+"/"+parts[1]]
+	p, err := targetPolicy(job, all.products, parts, all.selections[c.Target].Versions)
+	p.Manifest = fmt.Sprintf("%x", sha256.Sum256(all.manifests[parts[0]+"/"+parts[1]]))
 	return p, err
 }
 
@@ -215,6 +243,17 @@ func targetPolicy(
 						a.Arch == c.Arch &&
 						validClaims(job, p, a) {
 						p.Spec = a
+						p.FeedID = feed.ID
+						if product.Name != nil {
+							p.Name = string(*product.Name)
+						}
+						var source struct {
+							Params map[string]string `json:"params"`
+						}
+						if json.Unmarshal(feed.Discover, &source) != nil {
+							return p, errStage
+						}
+						p.Catalogue = source.Params["catalogue"]
 						return p, nil
 					}
 				}
