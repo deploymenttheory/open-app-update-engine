@@ -95,6 +95,7 @@ See [collect and inspect a target](docs/collection.md) for the private file hand
 The `sources` command lists the wired capabilities. JSON supports offline replay and opt-in HTTPS discovery.
 [WinGet discovery](docs/winget.md) selects installer variants for comparison or explicitly derived feeds.
 See [build an unsigned preview](docs/build.md) to generate the offline registry tree and inspect its Index.
+Then [verify the local preview](docs/verify.md) before handing it to a reader.
 
 See [append a release revision](docs/append.md) for offline batches, review holds and historical pins.
 

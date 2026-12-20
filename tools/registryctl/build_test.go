@@ -297,6 +297,9 @@ func TestGenerationRollover(t *testing.T) {
 		) {
 		t.Fatal("wrong evidence year or lost unrelated confirmation")
 	}
+	assertVerified(t, first)
+	assertVerified(t, second)
+	assertVerified(t, third)
 }
 
 func TestReviewedTransition(t *testing.T) {
@@ -340,6 +343,7 @@ func TestReviewedTransition(t *testing.T) {
 		!bytes.Contains(view, transition) {
 		t.Fatal("lost original signature or transition")
 	}
+	assertVerified(t, output)
 }
 
 func TestBuildAmbiguous(t *testing.T) {
@@ -374,6 +378,8 @@ func TestBuildAmbiguous(t *testing.T) {
 		!bytes.Contains(readGeneration(t, chosen, location), canonicalExample(t, v["signature"])) {
 		t.Fatal("lost reviewed context", report, err)
 	}
+	assertVerified(t, plain)
+	assertVerified(t, chosen)
 }
 
 func TestGenerationRejects(t *testing.T) {

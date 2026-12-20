@@ -133,7 +133,7 @@ func AppendRelease(ctx context.Context, dir string, b Batch) (int64, error) {
 			return 0, err
 		}
 	}
-	if err = install(ctx, root, recordPath(r), canonical); err != nil {
+	if err = install(ctx, root, RecordPath(r), canonical); err != nil {
 		return 0, err
 	}
 	progress.complete(r)
