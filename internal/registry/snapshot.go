@@ -18,6 +18,7 @@ import (
 
 // Snapshot holds complete revisions in ascending order, across all issue years.
 type Snapshot struct {
+	Records   map[string][]byte
 	Releases  map[ReleaseKey][]Release
 	Manifests map[SHA256][]byte
 	heads     map[ReleaseKey][]byte
@@ -49,6 +50,7 @@ func ReadSnapshot(dir string) (Snapshot, error) {
 
 func readSnapshot(root *os.Root) (Snapshot, error) {
 	s := Snapshot{
+		Records:   map[string][]byte{},
 		Releases:  map[ReleaseKey][]Release{},
 		Manifests: map[SHA256][]byte{},
 		heads:     map[ReleaseKey][]byte{},
@@ -80,9 +82,12 @@ func readSnapshot(root *os.Root) (Snapshot, error) {
 		if err != nil || !bytes.Equal(canonical, data) {
 			return fmt.Errorf("%w: noncanonical or invalid %s", errRecord, name)
 		}
+		s.Records[name] = data
 		digest := hashRecord(data)
 		if parts[2] == "manifests" {
-			if len(parts) != 4 || parts[3] != string(digest)+".json" {
+			var p Product
+			if json.Unmarshal(data, &p) != nil || p.Kind != "Product" || len(parts) != 4 ||
+				parts[3] != string(digest)+".json" {
 				return errRecord
 			}
 			s.Manifests[digest] = data
@@ -162,3 +167,7 @@ func (s Snapshot) Resolve(
 	}
 	return Artifact{}, false
 }
+
+// HeadBytes returns the canonical highest revision for projection, including
+// optional digest algorithms beyond the named model fields.
+func (s Snapshot) HeadBytes(key ReleaseKey) []byte { return bytes.Clone(s.heads[key]) }

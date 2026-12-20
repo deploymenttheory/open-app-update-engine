@@ -47,6 +47,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		discoverCommand(),
 		compareCommand(),
 		appendCommand(),
+		buildCommand(),
 	)
 	root.AddCommand(artifactCommand("collect", nil), artifactCommand("inspect", nil))
 	root.SetVersionTemplate("{{.Version}}\n")
