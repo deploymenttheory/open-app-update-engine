@@ -38,6 +38,7 @@ type selection struct {
 	Versions map[string]string `json:"versions"`
 }
 type profile struct {
+	Archives   json.RawMessage      `json:"archives"`
 	Policy     string               `json:"policy"`
 	Grouping   map[string]string    `json:"grouping"`
 	Origins    map[string][]string  `json:"origins"`

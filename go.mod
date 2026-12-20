@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/deploymenttheory/go-sdk-brew v0.1.0
+	github.com/deploymenttheory/go-sdk-chocolatey v0.1.0
 	github.com/google/cel-go v0.29.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2
