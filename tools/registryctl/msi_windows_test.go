@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -65,6 +66,24 @@ if ($status -ne 'NotSigned') { throw "expected NotSigned for fixture, got $statu
 		t.Fatal(err)
 	}
 	prepareInspection(t, j, job, body)
+	// Keep native diagnostics confined to this generated test fixture.
+	native := readMSI
+	t.Cleanup(func() { readMSI = native })
+	readMSI = func(ctx context.Context, path string) ([]byte, error) {
+		data, err := native(ctx, path)
+		if err != nil {
+			t.Fatalf("read fixture: %v", err)
+		}
+		var fields map[string]string
+		if json.Unmarshal(data, &fields) != nil || fields["version"] != "1.7.0" ||
+			fields["product"] != productGUID ||
+			fields["upgrade"] != upgradeGUID ||
+			fields["publisher"] != "Example" ||
+			fields["status"] != "NotSigned" {
+			t.Fatalf("unexpected synthetic MSI response: %.500q", data)
+		}
+		return data, nil
+	}
 	out, err := stage(t, j, job, nil, "inspect")
 	assertClean(t)
 	var got collection.Observation

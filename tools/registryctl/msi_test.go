@@ -153,3 +153,18 @@ func TestWindowsErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestWindowsUnsigned(t *testing.T) {
+	j, job := inspectionFixture(t, "windows")
+	prepareInspection(t, j, job, []byte("abc"))
+	raw := `{"version":"1.7.0","product":"{01234567-1234-1234-1234-123456789ABC}","upgrade":"{98765432-1234-1234-1234-ABCDEF123456}","publisher":"Example","comments":"","status":"NotSigned","certificate":"","build":"10.0.26100.0"}`
+	fakeMSI(t, []byte(raw+"\r\n"), nil)
+	out, err := stage(t, j, job, nil, "inspect")
+	assertClean(t)
+	var obs collection.Observation
+	if err != nil || json.Unmarshal([]byte(out), &obs) != nil || obs.Status != "hold" ||
+		obs.Metadata == nil ||
+		obs.Metadata.PackageVersion != "1.7.0" {
+		t.Fatal(out, err)
+	}
+}

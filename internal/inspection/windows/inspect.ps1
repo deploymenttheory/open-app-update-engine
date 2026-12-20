@@ -6,12 +6,14 @@ $get = [System.Reflection.BindingFlags]::GetProperty
 function Read-MsiProperty([string]$key) {
     $query = 'SELECT `Value` FROM `Property` WHERE `Property`=''{0}''' -f $key
     $view = $db.OpenView($query)
-    $view.Execute()
+    [void]$view.Execute()
     $row = $view.Fetch()
+    $value = ''
     if ($null -ne $row) {
-        $row.GetType().InvokeMember('StringData', $get, $null, $row, @(1))
+        $value = $row.GetType().InvokeMember('StringData', $get, $null, $row, @(1))
     }
-    $view.Close()
+    [void]$view.Close()
+    return [string]$value
 }
 
 # Query the closed file before Windows Installer acquires a database handle.
@@ -45,7 +47,7 @@ if (!$comments) {
     } catch { $comments = '' }
 }
 
-[ordered]@{
+$result = [ordered]@{
     version = [string]$version
     product = [string]$product
     upgrade = [string]$upgrade
@@ -54,4 +56,5 @@ if (!$comments) {
     status = [string]$sig.Status
     certificate = $cert
     build = [Environment]::OSVersion.Version.ToString()
-} | ConvertTo-Json -Compress
+}
+[Console]::Out.Write((ConvertTo-Json -InputObject $result -Compress))
