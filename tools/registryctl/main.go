@@ -40,7 +40,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 		},
 	}
 	config.AddFlags(root.PersistentFlags())
-	root.AddCommand(configCommand(), validateCommand(), sourcesCommand(), discoverCommand())
+	root.AddCommand(
+		configCommand(),
+		validateCommand(),
+		sourcesCommand(),
+		discoverCommand(),
+		compareCommand(),
+	)
 	root.AddCommand(artifactCommand("collect", nil), artifactCommand("inspect", nil))
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.SetArgs(append([]string{}, args...))
