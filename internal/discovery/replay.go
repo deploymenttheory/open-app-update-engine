@@ -85,7 +85,7 @@ func OpenLive(profilePath, source string) (*Replay, error) {
 	return open(profilePath, "", source)
 }
 
-func open(profilePath, fixturePath, source string) (*Replay, error) {
+func openProfile(profilePath string) (*Replay, error) {
 	var r Replay
 	raw, err := readInput(profilePath, 1<<20)
 	if err != nil || jsonv2.Unmarshal(raw, &r.profile, jsonv2.RejectUnknownMembers(true)) != nil ||
@@ -94,17 +94,25 @@ func open(profilePath, fixturePath, source string) (*Replay, error) {
 		return nil, errProfile
 	}
 	r.profileRef = reference(raw)
+	return &r, nil
+}
+
+func open(profilePath, fixturePath, source string) (*Replay, error) {
+	r, err := openProfile(profilePath)
+	if err != nil {
+		return nil, err
+	}
 	if source != "" {
 		r.liveSource = source
 		r.fixture.SeenAt = time.Now().UTC()
-		return &r, nil
+		return r, nil
 	}
 	data, err := readInput(fixturePath, 32<<20)
 	if err != nil || jsonv2.Unmarshal(data, &r.fixture, jsonv2.RejectUnknownMembers(true)) != nil ||
 		r.fixture.SeenAt.IsZero() {
 		return nil, errRecording
 	}
-	return &r, nil
+	return r, nil
 }
 
 func (r *Replay) Validate(products []registry.Product) error {
