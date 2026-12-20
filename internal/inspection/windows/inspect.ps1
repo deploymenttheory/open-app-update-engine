@@ -14,6 +14,17 @@ function Read-MsiProperty([string]$key) {
     $view.Close()
 }
 
+# Query the closed file before Windows Installer acquires a database handle.
+# Use the system modules belonging to this Windows PowerShell process.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
+try {
+    $sig = Get-AuthenticodeSignature -LiteralPath $path
+    $cert = ''
+    if ($sig.SignerCertificate) {
+        $cert = [Convert]::ToBase64String($sig.SignerCertificate.RawData)
+    }
+} catch { exit 42 }
+
 try {
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $db = $installer.OpenDatabase($path, 0)
@@ -33,14 +44,6 @@ if (!$comments) {
         $comments = $summary.GetType().InvokeMember('Property', $get, $null, $summary, @(6))
     } catch { $comments = '' }
 }
-
-try {
-    $sig = Get-AuthenticodeSignature -LiteralPath $path
-    $cert = ''
-    if ($sig.SignerCertificate) {
-        $cert = [Convert]::ToBase64String($sig.SignerCertificate.RawData)
-    }
-} catch { exit 42 }
 
 [ordered]@{
     version = [string]$version
