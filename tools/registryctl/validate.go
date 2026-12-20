@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
@@ -101,7 +100,7 @@ func readProducts(
 	ctx context.Context,
 	root string,
 	historical bool,
-	digests map[string]string,
+	manifests map[string][]byte,
 ) ([]registry.Product, error) {
 	var products []registry.Product
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -117,7 +116,7 @@ func readProducts(
 		if d.IsDir() || !slices.Contains([]string{".json", ".yaml", ".yml"}, filepath.Ext(path)) {
 			return nil
 		}
-		product, err := readProduct(path, digests)
+		product, err := readProduct(path, manifests)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -158,7 +157,7 @@ func readGrouping(path string) (map[string]string, error) {
 	return profile.Grouping, nil
 }
 
-func readProduct(path string, digests map[string]string) (registry.Product, error) {
+func readProduct(path string, manifests map[string][]byte) (registry.Product, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return registry.Product{}, fmt.Errorf("read manifest: %w", err)
@@ -174,8 +173,8 @@ func readProduct(path string, digests map[string]string) (registry.Product, erro
 	if p.Kind != "Product" {
 		return registry.Product{}, errProduct
 	}
-	if digests != nil {
-		digests[string(p.ID)] = fmt.Sprintf("%x", sha256.Sum256(raw))
+	if manifests != nil {
+		manifests[string(p.ID)] = raw
 	}
 	return p, nil
 }
