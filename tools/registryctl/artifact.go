@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
@@ -18,6 +19,7 @@ import (
 	"github.com/deploymenttheory/open-app-update-engine/internal/app/config"
 	"github.com/deploymenttheory/open-app-update-engine/internal/collection"
 	"github.com/deploymenttheory/open-app-update-engine/internal/discovery"
+	"github.com/deploymenttheory/open-app-update-engine/internal/inspection/macos"
 	"github.com/deploymenttheory/open-app-update-engine/internal/registry"
 )
 
@@ -38,8 +40,15 @@ func artifactCommand(name string, rt http.RoundTripper) *cobra.Command {
 }
 
 var (
-	inspectors = map[string]collection.Inspector{}
-	commitID   = regexp.MustCompile("^[a-f0-9]{40}$")
+	nativeRun  macos.Run = macos.Native
+	inspectors           = map[string]func(collection.Policy, string) collection.Inspector{
+		"macos": func(p collection.Policy, digest string) collection.Inspector {
+			return func(ctx context.Context, path string) (collection.Metadata, error) {
+				return macos.Inspect(ctx, path, p, digest, currentVersion(), nativeRun)
+			}
+		},
+	}
+	commitID = regexp.MustCompile("^[a-f0-9]{40}$")
 )
 
 func artifactStage(cmd *cobra.Command, rt http.RoundTripper) error {
@@ -81,7 +90,11 @@ func artifactStage(cmd *cobra.Command, rt http.RoundTripper) error {
 		}
 		o = h.Observation
 	} else {
-		o, err = collection.Inspect(cmd.Context(), h, policy, inspectors[s.Platform])
+		var inspect collection.Inspector
+		if handler := inspectors[s.Platform]; handler != nil {
+			inspect = handler(policy, h.Observation.SHA256)
+		}
+		o, err = collection.Inspect(cmd.Context(), h, policy, inspect)
 		if err != nil {
 			return fmt.Errorf("inspect: %w", err)
 		}
@@ -151,11 +164,14 @@ func jobPolicy(
 	if jsonv2.Unmarshal(raw, &profile) != nil {
 		return p, errStage
 	}
-	products, err := readTree(cmd.Context(), s.Products, false)
+	digests := map[string]string{}
+	products, err := readProducts(cmd.Context(), s.Products, false, digests)
 	if err != nil || registry.CheckCollection(products, nil, profile.Grouping) != nil {
 		return p, errStage
 	}
-	return targetPolicy(job, products, parts, profile.Selections[c.Target].Versions)
+	p, err = targetPolicy(job, products, parts, profile.Selections[c.Target].Versions)
+	p.Manifest = digests[parts[0]+"/"+parts[1]]
+	return p, err
 }
 
 func targetPolicy(
@@ -191,6 +207,7 @@ func targetPolicy(
 					if string(a.ID) == parts[4] && a.URLKind != nil && *a.URLKind == c.URLKind &&
 						a.Arch == c.Arch &&
 						validClaims(job, p, a) {
+						p.Spec = a
 						return p, nil
 					}
 				}
@@ -221,7 +238,12 @@ func platformPolicy(
 	if file.Asset != "" {
 		name = file.Repo + "/" + file.Asset
 	}
-	return collection.Policy{Hosts: hosts, Unsigned: sign.Method == "none", Checksum: name}
+	return collection.Policy{
+		Signing:  signing,
+		Hosts:    hosts,
+		Unsigned: sign.Method == "none",
+		Checksum: name,
+	}
 }
 
 func validClaims(job collection.Job, p collection.Policy, a registry.ArtifactSpec) bool {

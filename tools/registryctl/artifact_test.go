@@ -76,6 +76,7 @@ func stage(
 		input = "out/inspect.json"
 	}
 	cmd := artifactCommand(op, rt)
+	cmd.SilenceUsage = true
 	config.AddFlags(cmd.PersistentFlags())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
@@ -91,7 +92,7 @@ func stage(
 			"--output",
 			filepath.Join(j.root, "out"),
 			"--platform",
-			"windows",
+			strings.Split(job["claims"].([]map[string]any)[0]["target"].(string), "/")[3],
 			"--max-bytes",
 			"3",
 		},
@@ -155,6 +156,7 @@ func TestCollectBytes(t *testing.T) {
 			switch mode {
 			case "ok", "redirect":
 				if err != nil || !strings.Contains(out, abc) ||
+					!strings.Contains(out, "product_manifest_sha256") ||
 					!strings.Contains(out, "versioned_reference") ||
 					len(files) != 1 ||
 					mode == "redirect" && calls != 2 {

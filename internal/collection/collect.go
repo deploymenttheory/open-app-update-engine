@@ -8,6 +8,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/deploymenttheory/open-app-update-engine/internal/discovery"
+	"github.com/deploymenttheory/open-app-update-engine/internal/registry"
 )
 
 var (
@@ -41,6 +43,9 @@ type Job struct {
 }
 
 type Policy struct {
+	Manifest string
+	Spec     registry.ArtifactSpec
+	Signing  json.RawMessage
 	Hosts    []string
 	Unsigned bool
 	Checksum string
@@ -57,6 +62,7 @@ type Availability struct {
 	At      time.Time `json:"at"`
 }
 type Observation struct {
+	Manifest     string       `json:"product_manifest_sha256,omitempty"` //nolint:tagliatelle // Registry v0 uses snake_case.
 	Job          Job          `json:"job"`
 	SHA256       string       `json:"sha256"`
 	SHA512       string       `json:"sha512"`
@@ -191,11 +197,12 @@ func Collect(
 		return empty, ErrTransfer
 	}
 	o := Observation{
-		Job:    job,
-		SHA256: fmt.Sprintf("%x", h.Sum(nil)),
-		SHA384: fmt.Sprintf("%x", h384.Sum(nil)),
-		SHA512: fmt.Sprintf("%x", h512.Sum(nil)),
-		Size:   n,
+		Manifest: policy.Manifest,
+		Job:      job,
+		SHA256:   fmt.Sprintf("%x", h.Sum(nil)),
+		SHA384:   fmt.Sprintf("%x", h384.Sum(nil)),
+		SHA512:   fmt.Sprintf("%x", h512.Sum(nil)),
+		Size:     n,
 	}
 	o.bind(policy, nil)
 	result := Handoff{Observation: o}

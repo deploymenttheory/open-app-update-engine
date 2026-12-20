@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,8 +22,12 @@ type Handoff struct {
 }
 
 type Metadata struct {
-	Version string `json:"version"`
-	Field   string `json:"field"`
+	PackageVersion string            `json:"package_version,omitempty"` //nolint:tagliatelle // Registry v0 uses snake_case.
+	Identifier     string            `json:"identifier,omitempty"`
+	Evidence       []json.RawMessage `json:"evidence,omitempty"`
+	Hold           bool              `json:"-"`
+	Version        string            `json:"version"`
+	Field          string            `json:"field"`
 }
 type Inspector func(context.Context, string) (Metadata, error)
 
@@ -68,13 +73,17 @@ func Inspect(ctx context.Context, h Handoff, p Policy, inspect Inspector) (Obser
 	}
 	defer root.Close()
 	file := "inspect-" + rand.Text()
+	switch p.Spec.Type {
+	case "pkg", "msi":
+		file += "." + p.Spec.Type
+	}
 	if root.Rename(h.Ticket, file) != nil {
 		return empty, ErrInspection
 	}
 	defer func() { _ = root.Remove(file) }()
 	info, err := root.Lstat(file)
 	if err != nil || !info.Mode().IsRegular() || info.Size() != h.Observation.Size ||
-		!time.Now().Before(h.Expires) ||
+		!time.Now().Before(h.Expires) || h.Observation.Manifest != p.Manifest ||
 		inspect == nil ||
 		ctx.Err() != nil {
 		return empty, ErrInspection
@@ -137,6 +146,9 @@ func (o *Observation) bind(p Policy, m *Metadata) {
 			Result:  "pass",
 			At:      time.Now().UTC(),
 		}
+	}
+	if m != nil && m.Hold {
+		return
 	}
 	vendor, ok := o.vendorVersion(p)
 	if !ok || p.Unsigned && (vendor == "" || p.Checksum == "" || p.Checksum != o.Job.Checksum) {
