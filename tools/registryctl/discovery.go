@@ -93,7 +93,7 @@ func discoverCommand() *cobra.Command {
 	return cmd
 }
 
-func discover(cmd *cobra.Command, _ []string) error {
+func discover(cmd *cobra.Command, _ []string) (retErr error) {
 	s, err := sourceSettings(cmd)
 	if err != nil {
 		return err
@@ -102,6 +102,7 @@ func discover(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	defer func() { retErr = errors.Join(retErr, r.Close()) }()
 	products, err := readTree(cmd.Context(), s.Products, false)
 	if err != nil {
 		return err

@@ -23,12 +23,24 @@ func TestSourceList(t *testing.T) {
 		out.String() != "{\"sources\":[{\"strategy\":\"json\",\"mode\":\"fixture\"},{\"strategy\":\"json\",\"mode\":\"live\"}]}\n" {
 		t.Fatalf("expected fixture and live JSON, got %s %v", &out, err)
 	}
+	out.Reset()
+	if err := run(
+		[]string{"sources", "--source", "winget", "--format", "table"},
+		&out,
+		&diagnostic,
+	); err != nil ||
+		out.String() != "winget\tderived,comparison\n" {
+		t.Fatalf("WinGet roles: %s %v", &out, err)
+	}
 	for _, command := range []string{"sources", "discover"} {
 		out.Reset()
-		err := run([]string{command, "--source", "winget"}, &out, &diagnostic)
-		if err == nil || !bytes.Contains([]byte(err.Error()), []byte("unavailable")) ||
+		if err := run(
+			[]string{command, "--source", "unknown"},
+			&out,
+			&diagnostic,
+		); err == nil ||
 			out.Len() != 0 {
-			t.Fatalf("%s should reject unwired source, got %v %s", command, err, &out)
+			t.Fatalf("%s accepted an unknown source: %s", command, &out)
 		}
 	}
 }

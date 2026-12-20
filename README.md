@@ -93,6 +93,7 @@ See [collect and inspect a target](docs/collection.md) for the private file hand
 ## Replay source discovery
 
 The `sources` command lists the wired capabilities. JSON supports offline replay and opt-in HTTPS discovery.
+[WinGet discovery](docs/winget.md) selects installer variants for comparison or explicitly derived feeds.
 Run these commands from the engine root with the public registry checked out alongside it.
 
 ```sh

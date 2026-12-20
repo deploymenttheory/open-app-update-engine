@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/deploymenttheory/open-app-update-engine/internal/discovery/adapters/github"
+	"github.com/deploymenttheory/open-app-update-engine/internal/discovery/adapters/winget"
 	"github.com/deploymenttheory/open-app-update-engine/internal/registry"
 )
 
@@ -33,6 +34,7 @@ type limits struct {
 	Cost       uint64 `json:"cost"`
 }
 type selection struct {
+	Exact    string            `json:"exact_version"` //nolint:tagliatelle // Collector profiles use snake_case.
 	Locale   string            `json:"locale"`
 	OS       string            `json:"os"`
 	Versions map[string]string `json:"versions"`
@@ -57,6 +59,7 @@ type page struct {
 	Redirect string            `json:"redirect"`
 }
 type Replay struct {
+	win        *winget.Session
 	liveSource string
 	profile    profile
 	fixture    recording
