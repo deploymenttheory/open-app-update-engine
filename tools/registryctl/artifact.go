@@ -20,6 +20,7 @@ import (
 	"github.com/deploymenttheory/open-app-update-engine/internal/collection"
 	"github.com/deploymenttheory/open-app-update-engine/internal/discovery"
 	"github.com/deploymenttheory/open-app-update-engine/internal/inspection/macos"
+	"github.com/deploymenttheory/open-app-update-engine/internal/inspection/windows"
 	"github.com/deploymenttheory/open-app-update-engine/internal/registry"
 )
 
@@ -40,8 +41,14 @@ func artifactCommand(name string, rt http.RoundTripper) *cobra.Command {
 }
 
 var (
-	nativeRun  macos.Run = macos.Native
-	inspectors           = map[string]func(collection.Policy, string) collection.Inspector{
+	readMSI    windows.Read = windows.Native
+	nativeRun  macos.Run    = macos.Native
+	inspectors              = map[string]func(collection.Policy, string) collection.Inspector{
+		"windows": func(p collection.Policy, digest string) collection.Inspector {
+			return func(ctx context.Context, path string) (collection.Metadata, error) {
+				return windows.Inspect(ctx, path, p, digest, currentVersion(), readMSI)
+			}
+		},
 		"macos": func(p collection.Policy, digest string) collection.Inspector {
 			return func(ctx context.Context, path string) (collection.Metadata, error) {
 				return macos.Inspect(ctx, path, p, digest, currentVersion(), nativeRun)

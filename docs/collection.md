@@ -62,3 +62,20 @@ only. Ticket presence alone cannot establish acceptance. Evidence records in
 `metadata.evidence` identify the file digest, Product digest, runner, OS build,
 worker version and time. Policy conflicts hold the observation. An unreadable
 package or unavailable tool fails inspection.
+
+## Windows MSI packages
+
+Use the same handoff with `--platform windows` on a Windows worker. The
+inspector opens the Windows Installer database in read-only mode, reads
+ProductVersion, ProductCode, UpgradeCode (when present) and Manufacturer,
+then runs Get-AuthenticodeSignature on the container. It never installs the
+package or runs custom actions. The signer organisation comes from the
+certificate. The publisher comes from the MSI.
+
+Use `version_from.field` set to `msi.product_version` or `msi.comments`.
+For comments the worker checks ARPCOMMENTS, Comments and the summary
+comments in that order. An optional pattern must capture a single value
+exactly once. Keep the raw build in `package_version`. A rolling download
+without a reviewed mapping or vendor digest stays pending. A mismatched
+signer or invalid signature holds the observation. A timeout or incomplete
+tool result stops the inspection without writing a positive claim.
