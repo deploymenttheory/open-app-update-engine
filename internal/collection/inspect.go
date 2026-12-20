@@ -23,8 +23,10 @@ type Handoff struct {
 }
 
 var (
-	ErrMetadata = errors.New("invalid inspection metadata")
-	ErrTimeout  = errors.New("inspection timeout")
+	ErrDatabase  = errors.New("MSI database read failed")
+	ErrSignature = errors.New("native Authenticode check failed")
+	ErrMetadata  = errors.New("invalid inspection metadata")
+	ErrTimeout   = errors.New("inspection timeout")
 )
 
 type Metadata struct {
@@ -109,11 +111,10 @@ func Inspect(ctx context.Context, h Handoff, p Policy, inspect Inspector) (Obser
 		return empty, ErrInspection
 	}
 	metadata, err := inspect(ctx, filepath.Join(dir, file))
-	if errors.Is(err, ErrTimeout) {
-		return empty, ErrTimeout
-	}
-	if errors.Is(err, ErrMetadata) {
-		return empty, ErrMetadata
+	for _, reason := range []error{ErrTimeout, ErrMetadata, ErrDatabase, ErrSignature} {
+		if errors.Is(err, reason) {
+			return empty, reason
+		}
 	}
 	if err != nil || ctx.Err() != nil {
 		return empty, ErrInspection

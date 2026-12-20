@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/deploymenttheory/open-app-update-engine/internal/collection"
 )
 
 // Only fixed property names are used in queries. The file path is always data.
@@ -51,6 +53,14 @@ func Native(ctx context.Context, path string) ([]byte, error) {
 	var out bounded
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
+		if cmd.ProcessState != nil {
+			switch cmd.ProcessState.ExitCode() {
+			case 41:
+				return nil, collection.ErrDatabase
+			case 42:
+				return nil, collection.ErrSignature
+			}
+		}
 		return nil, errNative
 	}
 	return out.buffer.Bytes(), nil

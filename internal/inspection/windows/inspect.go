@@ -51,6 +51,12 @@ func Inspect(
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return m, collection.ErrTimeout
 	}
+	if errors.Is(err, collection.ErrDatabase) {
+		return m, collection.ErrDatabase
+	}
+	if errors.Is(err, collection.ErrSignature) {
+		return m, collection.ErrSignature
+	}
 	if err != nil || ctx.Err() != nil {
 		return m, collection.ErrInspection
 	}

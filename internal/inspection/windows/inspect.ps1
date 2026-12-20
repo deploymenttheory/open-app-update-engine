@@ -1,29 +1,54 @@
-$ErrorActionPreference='Stop'
-[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
-$path=$env:REGISTRYCTL_MSI
-$installer=New-Object -ComObject WindowsInstaller.Installer
-$db=$installer.OpenDatabase($path,0)
-function Property([string]$key) {
- $query='SELECT `Value` FROM `Property` WHERE `Property`=''{0}''' -f $key
- $view=$db.OpenView($query)
- $view.Execute()
- $row=$view.Fetch()
- if ($null -ne $row) { $row.StringData(1) }
- $view.Close()
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$path = $env:REGISTRYCTL_MSI
+$get = [System.Reflection.BindingFlags]::GetProperty
+
+function Read-MsiProperty([string]$key) {
+    $query = 'SELECT `Value` FROM `Property` WHERE `Property`=''{0}''' -f $key
+    $view = $db.OpenView($query)
+    $view.Execute()
+    $row = $view.Fetch()
+    if ($null -ne $row) {
+        $row.GetType().InvokeMember('StringData', $get, $null, $row, @(1))
+    }
+    $view.Close()
 }
-$comments=Property 'ARPCOMMENTS'
-if (!$comments) { $comments=Property 'Comments' }
-if (!$comments) { $comments=$db.SummaryInformation(0).Property(6) }
-$sig=Get-AuthenticodeSignature -LiteralPath $path
-$cert=''
-if ($sig.SignerCertificate) { $cert=[Convert]::ToBase64String($sig.SignerCertificate.RawData) }
+
+try {
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $db = $installer.OpenDatabase($path, 0)
+    $version = Read-MsiProperty 'ProductVersion'
+    $product = Read-MsiProperty 'ProductCode'
+    $upgrade = Read-MsiProperty 'UpgradeCode'
+    $publisher = Read-MsiProperty 'Manufacturer'
+    $comments = Read-MsiProperty 'ARPCOMMENTS'
+    if (!$comments) { $comments = Read-MsiProperty 'Comments' }
+} catch { exit 41 }
+
+# An MSI can omit its summary stream. A requested comments mapping still
+# requires a nonempty value in the worker.
+if (!$comments) {
+    try {
+        $summary = $db.GetType().InvokeMember('SummaryInformation', $get, $null, $db, @(0))
+        $comments = $summary.GetType().InvokeMember('Property', $get, $null, $summary, @(6))
+    } catch { $comments = '' }
+}
+
+try {
+    $sig = Get-AuthenticodeSignature -LiteralPath $path
+    $cert = ''
+    if ($sig.SignerCertificate) {
+        $cert = [Convert]::ToBase64String($sig.SignerCertificate.RawData)
+    }
+} catch { exit 42 }
+
 [ordered]@{
- version=[string](Property 'ProductVersion')
- product=[string](Property 'ProductCode')
- upgrade=[string](Property 'UpgradeCode')
- publisher=[string](Property 'Manufacturer')
- comments=[string]$comments
- status=[string]$sig.Status
- certificate=$cert
- build=[Environment]::OSVersion.Version.ToString()
+    version = [string]$version
+    product = [string]$product
+    upgrade = [string]$upgrade
+    publisher = [string]$publisher
+    comments = [string]$comments
+    status = [string]$sig.Status
+    certificate = $cert
+    build = [Environment]::OSVersion.Version.ToString()
 } | ConvertTo-Json -Compress

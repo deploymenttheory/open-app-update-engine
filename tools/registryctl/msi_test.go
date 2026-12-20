@@ -134,7 +134,11 @@ func TestWindowsErrors(t *testing.T) {
 		name, reason string
 		err          error
 	}{
-		{"incomplete", "metadata", nil}, {"timeout", "timeout", context.DeadlineExceeded}, {"tool", "unavailable", errors.New("sensitive tool output")},
+		{"database", "MSI database", collection.ErrDatabase},
+		{"signature", "Authenticode", collection.ErrSignature},
+		{"incomplete", "metadata", nil},
+		{"timeout", "timeout", context.DeadlineExceeded},
+		{"tool", "unavailable", errors.New("sensitive tool output")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			j, job := inspectionFixture(t, "windows")
