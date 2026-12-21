@@ -142,7 +142,7 @@ func TestDispatchInputs(t *testing.T) {
 	}
 }
 
-func TestPilotExample(t *testing.T) {
+func exampleJobs(t *testing.T) (*pilot, string) {
 	p := &pilot{t: t, binary: compile(t), dir: t.TempDir()}
 	for _, name := range []string{"firefox/mozilla/firefox.yaml", "powershell/microsoft/powershell.yaml"} {
 		data, err := os.ReadFile("../../tools/registryctl/testdata/" + name)
@@ -169,6 +169,11 @@ func TestPilotExample(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return p, plan
+}
+
+func TestPilotExample(t *testing.T) {
+	p, plan := exampleJobs(t)
 	if out, err := p.join(plan, "example"); err != nil {
 		t.Fatalf("example %s %v", out, err)
 	}

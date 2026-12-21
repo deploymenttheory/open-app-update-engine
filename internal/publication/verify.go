@@ -28,6 +28,37 @@ const indexPath = "v0/index.json"
 // Verify checks a standalone unsigned generation locally. No network access,
 // trust store or mutable client checkpoint is involved.
 func Verify(ctx context.Context, dir string, now time.Time) (Verification, error) {
+	return verify(ctx, dir, now, nil)
+}
+
+// VerifiedViews holds the same bytes decoded and checked by the verifier.
+// Readers never reopen a path supplied by a view.
+type VerifiedViews struct {
+	Evidence []registry.Evidence
+	Index    registry.Index
+	Products []registry.ProductView
+	Releases map[registry.ViewPath]registry.ReleaseView
+}
+
+func ReadVerifiedViews(
+	ctx context.Context,
+	dir string,
+	now time.Time,
+) (VerifiedViews, Verification, error) {
+	views := VerifiedViews{Releases: make(map[registry.ViewPath]registry.ReleaseView)}
+	result, err := verify(ctx, dir, now, &views)
+	if err != nil {
+		return VerifiedViews{}, Verification{}, err
+	}
+	return views, result, nil
+}
+
+func verify(
+	ctx context.Context,
+	dir string,
+	now time.Time,
+	views *VerifiedViews,
+) (Verification, error) {
 	files, err := readTree(ctx, dir)
 	if err != nil {
 		return Verification{}, err
@@ -65,11 +96,17 @@ func Verify(ctx context.Context, dir string, now time.Time) (Verification, error
 	if err != nil {
 		return Verification{}, err
 	}
-	if err = g.verifyViews(files, index); err != nil {
+	if err = g.verifyViews(files, index, views); err != nil {
 		return Verification{}, err
 	}
 	for name := range files {
 		return Verification{}, fmt.Errorf("%w: unreferenced file %s", errPreview, name)
+	}
+	if views != nil {
+		views.Index = index
+		for _, history := range g.ledger.byScope {
+			views.Evidence = append(views.Evidence, history.newest.Evidence)
+		}
 	}
 	result := Verification{
 		Sequence: index.Sequence,
