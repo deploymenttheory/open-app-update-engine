@@ -50,7 +50,7 @@ func (g *generation) manifest(raw []byte, p registry.ProductView) ([]byte, error
 	return nil, fmt.Errorf("%w: no matching manifest", errPreview)
 }
 
-func (g *generation) verifyViews(files tree, index registry.Index) error {
+func (g *generation) verifyViews(files tree, index registry.Index, views *VerifiedViews) error {
 	products := map[string][]byte{}
 	last := ""
 	for _, v := range index.Views {
@@ -73,8 +73,11 @@ func (g *generation) verifyViews(files tree, index registry.Index) error {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		products[id] = manifest
-		if err = g.verifyProduct(files, name, p, manifest); err != nil {
+		if err = g.verifyProduct(files, name, p, manifest, views); err != nil {
 			return err
+		}
+		if views != nil {
+			views.Products = append(views.Products, p)
 		}
 		delete(files, name)
 	}
@@ -94,6 +97,7 @@ func (g *generation) verifyProduct(
 	name string,
 	p registry.ProductView,
 	manifest []byte,
+	views *VerifiedViews,
 ) error {
 	paths := map[string]bool{}
 	for _, ch := range p.Channels {
@@ -119,6 +123,9 @@ func (g *generation) verifyProduct(
 				r.Channel != ch.ID ||
 				r.Version != line.Version {
 				return fmt.Errorf("%w: %s identity or generated_at", errPreview, path)
+			}
+			if views != nil {
+				views.Releases[line.Release] = r
 			}
 			if err := g.contexts(r); err != nil {
 				return fmt.Errorf("%s: %w", path, err)

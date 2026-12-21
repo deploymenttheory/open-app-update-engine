@@ -125,12 +125,14 @@ func describe(item observedItem) outcome {
 	return result
 }
 
+type pilotSummary struct {
+	Dispatch dispatch  `json:"dispatch"`
+	Results  []outcome `json:"results"`
+	Trusted  bool      `json:"trusted"`
+}
+
 func writeSummary(dir string, plan dispatch, results []outcome) error {
-	report := struct {
-		Dispatch dispatch  `json:"dispatch"`
-		Results  []outcome `json:"results"`
-		Trusted  bool      `json:"trusted"`
-	}{plan, results, false}
+	report := pilotSummary{plan, results, false}
 	if savePilotJSON(dir, "summary.json", report) != nil {
 		return errStage
 	}

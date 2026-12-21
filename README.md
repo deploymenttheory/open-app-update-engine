@@ -5,6 +5,7 @@
 It runs as a short-lived process in a pipeline or on a developer machine.
 The worker provides command help, version reporting, job configuration and cancellation.
 Try the [four-target pilot](docs/run.md) offline with the Firefox and PowerShell examples.
+See [pilot qualification](docs/pilot.md) to check a private run against the site.
 
 ## Build and run
 
