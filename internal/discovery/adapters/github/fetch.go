@@ -7,14 +7,37 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
+// GitHub uses the immutable numeric repository ID in Link headers even
+// when the initial request uses the owner and name.
 var releaseURL = regexp.MustCompile(
-	`^https://api\.github\.com/repos/PowerShell/PowerShell/releases\?(per_page=30&page=[1-9][0-9]*|page=[1-9][0-9]*&per_page=30)$`,
+	`^https://api[.]github[.]com/(?:repos/PowerShell/PowerShell|repositories/49609581)/releases[?]` +
+		`(?:per_page=30&page=([1-9][0-9]*)|page=([1-9][0-9]*)&per_page=30)$`,
 )
+
+func pageNumber(address string) int {
+	parts := releaseURL.FindStringSubmatch(address)
+	if parts == nil {
+		return 0
+	}
+	// Exactly one capture contains the page number, depending on query order.
+	n, err := strconv.ParseInt(parts[1]+parts[2], 10, 31)
+	if err != nil {
+		return 0
+	}
+	return int(n)
+}
+
+// ValidNext applies the same repository and ordering checks to recorded pages.
+func ValidNext(current, next string) bool {
+	n := pageNumber(current)
+	return n > 0 && (next == "" || pageNumber(next) == n+1)
+}
 
 func dialPublic(_ context.Context, _, address string, _ syscall.RawConn) error {
 	peer, err := netip.ParseAddrPort(address)
@@ -41,7 +64,7 @@ func Fetch(
 	address string,
 	limit int,
 ) ([]byte, string, error) {
-	if !releaseURL.MatchString(address) || limit <= 0 || limit > 8<<20 {
+	if pageNumber(address) == 0 || limit <= 0 || limit > 8<<20 {
 		return nil, "", errRelease
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -65,24 +88,37 @@ func Fetch(
 		res.ContentLength >= 0 && int64(len(data)) != res.ContentLength {
 		return nil, "", errRelease
 	}
+	next, err := continuation(address, res.Header.Values("Link"))
+	if err != nil {
+		return nil, "", err
+	}
+	return data, next, nil
+}
+
+// Reject unsupported Link syntax instead of treating it as the last page.
+func continuation(address string, links []string) (string, error) {
 	next := ""
-	for _, link := range res.Header.Values("Link") {
+	for _, link := range links {
 		for part := range strings.SplitSeq(link, ",") {
 			uri, rel, ok := strings.Cut(strings.TrimSpace(part), ";")
-			if !ok {
-				return nil, "", errRelease
+			if !ok || len(uri) < 3 || uri[0] != '<' || uri[len(uri)-1] != '>' {
+				return "", errRelease
 			}
-			if strings.TrimSpace(rel) != `rel="next"` {
+			switch strings.TrimSpace(rel) {
+			case `rel="prev"`, `rel="first"`, `rel="last"`, "rel=prev", "rel=first", "rel=last":
 				continue
-			}
-			if next != "" {
-				return nil, "", errRelease
-			}
-			next = strings.Trim(uri, "<>")
-			if !releaseURL.MatchString(next) {
-				return nil, "", errRelease
+			case `rel="next"`, "rel=next":
+				if next != "" {
+					return "", errRelease
+				}
+				next = uri[1 : len(uri)-1]
+				if !ValidNext(address, next) {
+					return "", errRelease
+				}
+			default:
+				return "", errRelease
 			}
 		}
 	}
-	return data, next, nil
+	return next, nil
 }
