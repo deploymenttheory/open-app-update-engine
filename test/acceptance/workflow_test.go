@@ -42,6 +42,9 @@ func TestPilotWorkflow(t *testing.T) {
 			if strings.Contains(step.Run, "${{") || step.Uses != "" && !pin.MatchString(step.Uses) {
 				t.Errorf("unsafe step %s", name)
 			}
+			if strings.HasPrefix(step.Uses, "actions/checkout@") && step.With["repository"] != nil {
+				t.Errorf("unexpected second repository checkout in %s", name)
+			}
 			if strings.HasPrefix(step.Uses, "actions/upload-artifact@") {
 				path, _ := step.With["path"].(string)
 				switch strings.TrimSpace(path) {
@@ -63,7 +66,7 @@ func TestPilotWorkflow(t *testing.T) {
 	if len(found) != 3 {
 		t.Fatal(found)
 	}
-	for _, needle := range []string{"run --live", "--expected dispatch.json", "build --input jobs", "--output preview/registry", "verify --preview", "fail-fast: false", "macos-latest", "windows-latest", "products_commit", "correlation"} {
+	for _, needle := range []string{"run --live", "--expected dispatch.json", "build --input jobs", "--output preview/registry", "verify --preview", "fail-fast: false", "macos-latest", "windows-latest", "products_commit", "correlation", "merge-base --is-ancestor", "products/mozilla/firefox.yaml", "products/microsoft/powershell.yaml"} {
 		if !strings.Contains(string(raw), needle) {
 			t.Errorf("missing %q", needle)
 		}

@@ -53,10 +53,12 @@ job is skipped. A skipped run supplies no qualification evidence.
 Only a maintainer-approved live pilot should request vendor files or use
 hosted native runners. Use a fresh correlation UUID for the run name and
 supply `products_commit` as 40 lowercase hex digits. The workflow checks
-ancestry on registry main, checks out the exact commit and records the engine
-SHA, product SHA, run ID, target list, profile digest and canonical product
+ancestry on registry main, reads only the two product files from that commit
+and records the engine SHA, product SHA, run ID, target list, profile digest and canonical product
 tree digest in a separate dispatch document. Local runs rely on the caller
-to supply accurate Git IDs. Every job checks the product and profile bytes.
+to supply accurate Git IDs. The dispatch job passes the two YAML files as base64 job outputs.
+Workers verify the canonical product tree and profile digest before collection.
+They never check out the registry as executable code.
 
 | Product | Stable macOS | Stable Windows | Comparison sources |
 | --- | --- | --- | --- |

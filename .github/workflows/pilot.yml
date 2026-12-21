@@ -42,6 +42,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
+      firefox: ${{ steps.select.outputs.firefox }}
+      powershell: ${{ steps.select.outputs.powershell }}
       plan: ${{ steps.select.outputs.plan }}
       platforms: ${{ steps.select.outputs.platforms }}
     steps:
@@ -56,14 +58,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Check out product definitions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: deploymenttheory/open-app-update-registry
-          path: public-input
-          persist-credentials: false
-          ref: main
-          fetch-depth: 0
       - name: Pin reviewed inputs and select jobs
         id: select
         env:
@@ -72,9 +66,13 @@ jobs:
           PLATFORM: ${{ inputs.platform }}
           SOURCE: ${{ inputs.source }}
         run: |
-          git -C public-input merge-base --is-ancestor "$PRODUCTS_COMMIT" HEAD
-          git -C public-input checkout --detach "$PRODUCTS_COMMIT"
-          test "$(git -C public-input rev-parse HEAD)" = "$PRODUCTS_COMMIT"
+          git init --bare registry.git
+          git -C registry.git fetch --no-tags https://github.com/deploymenttheory/open-app-update-registry.git refs/heads/main
+          git -C registry.git merge-base --is-ancestor "$PRODUCTS_COMMIT" FETCH_HEAD
+          test "$(git -C registry.git rev-parse "$PRODUCTS_COMMIT^{commit}")" = "$PRODUCTS_COMMIT"
+          mkdir -p public-input/products/mozilla public-input/products/microsoft
+          git -C registry.git show "$PRODUCTS_COMMIT:products/mozilla/firefox.yaml" > public-input/products/mozilla/firefox.yaml
+          git -C registry.git show "$PRODUCTS_COMMIT:products/microsoft/powershell.yaml" > public-input/products/microsoft/powershell.yaml
           args=()
           if [[ "$PRODUCT" != all ]]; then args+=(--product "$PRODUCT"); fi
           if [[ "$PLATFORM" != all ]]; then args+=(--platform "$PLATFORM"); fi
@@ -82,8 +80,12 @@ jobs:
           go run ./tools/registryctl dispatch --output control --run-id "$GITHUB_RUN_ID" \
             --products-commit "$PRODUCTS_COMMIT" --engine-commit "$GITHUB_SHA" \
             --correlation "$CORRELATION" "${args[@]}"
-          echo "plan=$(jq -c . control/dispatch.json)" >> "$GITHUB_OUTPUT"
-          echo "platforms=$(jq -c '[.targets[] | split("/")[3]] | unique' control/dispatch.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo "firefox=$(base64 < public-input/products/mozilla/firefox.yaml | tr -d '\n')"
+            echo "powershell=$(base64 < public-input/products/microsoft/powershell.yaml | tr -d '\n')"
+            echo "plan=$(jq -c . control/dispatch.json)"
+            echo "platforms=$(jq -c '[.targets[] | split("/")[3]] | unique' control/dispatch.json)"
+          } >> "$GITHUB_OUTPUT"
       - name: Keep safe failure details
         if: failure()
         run: |
@@ -120,19 +122,16 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Check out product definitions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: deploymenttheory/open-app-update-registry
-          path: public-input
-          persist-credentials: false
-          ref: ${{ inputs.products_commit }}
       - name: Collect and inspect on the native runner
         env:
           PLATFORM: ${{ matrix.platform }}
+          FIREFOX: ${{ needs.dispatch.outputs.firefox }}
+          POWERSHELL: ${{ needs.dispatch.outputs.powershell }}
           DISPATCH: ${{ needs.dispatch.outputs.plan }}
         run: |
-          test "$(git -C public-input rev-parse HEAD)" = "$PRODUCTS_COMMIT"
+          mkdir -p public-input/products/mozilla public-input/products/microsoft
+          printf '%s' "$FIREFOX" | base64 -d > public-input/products/mozilla/firefox.yaml
+          printf '%s' "$POWERSHELL" | base64 -d > public-input/products/microsoft/powershell.yaml
           printf '%s\n' "$DISPATCH" > dispatch.json
           go build -o registryctl.exe ./tools/registryctl
           ./registryctl.exe run --live --job-only --expected dispatch.json --platform "$PLATFORM" --output .
@@ -175,13 +174,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Check out product definitions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          repository: deploymenttheory/open-app-update-registry
-          path: public-input
-          persist-credentials: false
-          ref: ${{ inputs.products_commit }}
       - name: Retrieve macos observations
         if: contains(fromJSON(needs.dispatch.outputs.platforms), 'macos')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -196,9 +188,13 @@ jobs:
           path: jobs/windows
       - name: Join exactly the dispatched targets and verify offline
         env:
+          FIREFOX: ${{ needs.dispatch.outputs.firefox }}
+          POWERSHELL: ${{ needs.dispatch.outputs.powershell }}
           DISPATCH: ${{ needs.dispatch.outputs.plan }}
         run: |
-          test "$(git -C public-input rev-parse HEAD)" = "$PRODUCTS_COMMIT"
+          mkdir -p public-input/products/mozilla public-input/products/microsoft
+          printf '%s' "$FIREFOX" | base64 -d > public-input/products/mozilla/firefox.yaml
+          printf '%s' "$POWERSHELL" | base64 -d > public-input/products/microsoft/powershell.yaml
           printf '%s\n' "$DISPATCH" > dispatch.json
           go build -o registryctl.exe ./tools/registryctl
           ./registryctl.exe build --input jobs --expected dispatch.json --profile profiles/pilot.json --output preview/registry
