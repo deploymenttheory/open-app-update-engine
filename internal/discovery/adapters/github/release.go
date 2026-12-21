@@ -95,31 +95,47 @@ func (p Page) Verify(version, id, address string) (map[string]string, string, er
 }
 
 // The release body gives each file its own bullet and an indented hash.
-// Stop at the next heading so unrelated text cannot supply a claim.
+// Only the list directly under a recognised heading supplies claims.
+// A new paragraph may introduce a separate list of withdrawn files.
 func checksum(body, name string) (string, error) {
 	active, pending := false, false
 	value := ""
 	for line := range strings.SplitSeq(body, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "#") {
-			active = strings.EqualFold(
-				strings.TrimSpace(strings.TrimLeft(line, "#")),
-				"SHA256 Hashes",
-			)
+			heading := strings.TrimSpace(strings.TrimLeft(line, "#"))
+			active = strings.EqualFold(heading, "SHA256 Hashes") ||
+				strings.EqualFold(heading, "SHA256 Hashes of the release artifacts")
 			pending = false
 			continue
 		}
 		if !active || line == "" {
 			continue
 		}
-		line = strings.Trim(strings.TrimSpace(strings.TrimLeft(line, "-* ")), "`")
-		if pending && hash.MatchString(line) {
-			if value != "" && value != line {
+		item := bullet(line)
+		if item == "" {
+			active, pending = false, false
+			continue
+		}
+		if pending && hash.MatchString(item) {
+			if value == "" {
+				value = item
+			} else if !strings.EqualFold(value, item) {
 				return "", errRelease
 			}
-			value = line
 		}
-		pending = line == name
+		pending = item == name
 	}
 	return value, nil
+}
+
+func bullet(line string) string {
+	if !strings.HasPrefix(line, "- ") && !strings.HasPrefix(line, "* ") {
+		return ""
+	}
+	item := strings.TrimSpace(line[2:])
+	if len(item) >= 2 && item[0] == '`' && item[len(item)-1] == '`' {
+		return item[1 : len(item)-1]
+	}
+	return item
 }
