@@ -27,7 +27,8 @@ type Snapshot struct {
 
 func hashRecord(data []byte) SHA256 { return SHA256(fmt.Sprintf("%x", sha256.Sum256(data))) }
 
-func recordPath(r Release) string {
+// RecordPath is the canonical issue-year path of a validated release.
+func RecordPath(r Release) string {
 	return path.Join(
 		"records",
 		string(r.Revision.At[:4]),
@@ -49,16 +50,11 @@ func ReadSnapshot(dir string) (Snapshot, error) {
 }
 
 func readSnapshot(root *os.Root) (Snapshot, error) {
-	s := Snapshot{
-		Records:   map[string][]byte{},
-		Releases:  map[ReleaseKey][]Release{},
-		Manifests: map[SHA256][]byte{},
-		heads:     map[ReleaseKey][]byte{},
-	}
+	files := map[string][]byte{}
+	var newest string
 	if _, err := root.Stat("records"); errors.Is(err, fs.ErrNotExist) {
-		return s, nil
+		return SnapshotFromRecords(files)
 	}
-	var records []record
 	err := fs.WalkDir(root.FS(), "records", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -68,7 +64,7 @@ func readSnapshot(root *os.Root) (Snapshot, error) {
 		}
 		parts := strings.Split(name, "/")
 		if len(parts) == 2 && d.IsDir() && len(parts[1]) == 4 {
-			s.year = max(s.year, parts[1])
+			newest = max(newest, parts[1])
 		}
 		if d.IsDir() || len(parts) < 4 || (parts[2] != "releases" && parts[2] != "manifests") ||
 			!strings.HasSuffix(name, ".json") {
@@ -78,38 +74,57 @@ func readSnapshot(root *os.Root) (Snapshot, error) {
 		if err != nil {
 			return fmt.Errorf("read record: %w", err)
 		}
-		canonical, err := Validate(data)
-		if err != nil || !bytes.Equal(canonical, data) {
-			return fmt.Errorf("%w: noncanonical or invalid %s", errRecord, name)
-		}
-		s.Records[name] = data
-		digest := hashRecord(data)
-		if parts[2] == "manifests" {
-			var p Product
-			if json.Unmarshal(data, &p) != nil || p.Kind != "Product" || len(parts) != 4 ||
-				parts[3] != string(digest)+".json" {
-				return errRecord
-			}
-			s.Manifests[digest] = data
-			return nil
-		}
-		var r Release
-		if json.Unmarshal(data, &r) != nil || r.Kind != "Release" || recordPath(r) != name {
-			return errRecord
-		}
-		records = append(records, record{r, data})
+		files[name] = data
 		return nil
 	})
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("read snapshot: %w", err)
+	}
+	s, err := SnapshotFromRecords(files)
+	s.year = newest
+	return s, err
+}
+
+// SnapshotFromRecords checks the exact bytes selected by the annual inventories.
+// It accepts only Release and Product files in their record paths.
+func SnapshotFromRecords(files map[string][]byte) (Snapshot, error) {
+	s := Snapshot{
+		Records:   map[string][]byte{},
+		Releases:  map[ReleaseKey][]Release{},
+		Manifests: map[SHA256][]byte{},
+		heads:     map[ReleaseKey][]byte{},
+	}
+	records := make([]record, 0, len(files))
+	for name, data := range files {
+		parts := strings.Split(name, "/")
+		canonical, err := Validate(data)
+		if len(parts) < 4 || parts[0] != "records" || err != nil || !bytes.Equal(canonical, data) {
+			return Snapshot{}, fmt.Errorf("%w: noncanonical or invalid %s", errRecord, name)
+		}
+		s.Records[name] = data
+		if parts[2] == "manifests" {
+			digest := hashRecord(data)
+			var p Product
+			if json.Unmarshal(data, &p) != nil || p.Kind != "Product" || len(parts) != 4 ||
+				parts[3] != string(digest)+".json" {
+				return Snapshot{}, fmt.Errorf("%w: manifest %s", errRecord, name)
+			}
+			s.Manifests[digest] = data
+			continue
+		}
+		var r Release
+		if json.Unmarshal(data, &r) != nil || r.Kind != "Release" || RecordPath(r) != name {
+			return Snapshot{}, fmt.Errorf("%w: release %s", errRecord, name)
+		}
+		records = append(records, record{r, data})
 	}
 	slices.SortFunc(
 		records,
 		func(a, b record) int { return cmp.Compare(a.release.Revision.Number, b.release.Revision.Number) },
 	)
 	for _, rec := range records {
-		if err = s.accept(rec.release, rec.data); err != nil {
-			return Snapshot{}, err
+		if err := s.accept(rec.release, rec.data); err != nil {
+			return Snapshot{}, fmt.Errorf("%s: %w", RecordPath(rec.release), err)
 		}
 	}
 	return s, nil

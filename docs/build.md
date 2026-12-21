@@ -84,6 +84,7 @@ The private report includes `"trusted":false`, the sequence and any
 ambiguous checks. It stays outside the generated directory. The worker
 stages a complete tree and renames it into place after validation.
 
+Run [preview verification](verify.md) against the complete output.
 Start at `v0/index.json`. Resolve ProductView paths, ReleaseView paths
 and the freshness file against the Index generation base. Each version
 line pins its ReleaseView. A latest entry links to that same path.

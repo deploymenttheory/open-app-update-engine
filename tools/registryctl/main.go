@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,6 +26,10 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
+	return runAt(args, stdout, stderr, time.Now())
+}
+
+func runAt(args []string, stdout, stderr io.Writer, now time.Time) error {
 	root := &cobra.Command{
 		Use:           "registryctl",
 		Short:         "Run Open App Update Registry operations",
@@ -48,6 +53,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		compareCommand(),
 		appendCommand(),
 		buildCommand(),
+		verifyCommand(now),
 	)
 	root.AddCommand(artifactCommand("collect", nil), artifactCommand("inspect", nil))
 	root.SetVersionTemplate("{{.Version}}\n")

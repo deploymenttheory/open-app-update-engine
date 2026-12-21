@@ -53,26 +53,7 @@ func (g *generation) history() (previous, error) {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
 		}
-		raw, err := registry.Validate(data)
-		if err != nil || !bytes.Equal(data, raw) {
-			return fmt.Errorf("%w: noncanonical %s", errPreview, name)
-		}
-		if parts[2] == "evidence" {
-			var e registry.Evidence
-			if json.Unmarshal(raw, &e) != nil || e.Kind != "Evidence" ||
-				evidencePath(e, hash(data)) != name {
-				return errPreview
-			}
-			prior.checks = append(prior.checks, raw)
-		} else {
-			var n registry.Notice
-			if json.Unmarshal(raw, &n) != nil || n.Kind != "Notice" ||
-				noticePath(n, hash(data)) != name {
-				return errPreview
-			}
-			prior.notices = append(prior.notices, raw)
-		}
-		return nil
+		return prior.add(name, parts[2], data)
 	}); err != nil && !os.IsNotExist(err) {
 		return prior, fmt.Errorf("read retained records: %w", err)
 	}
@@ -229,6 +210,29 @@ func (g *generation) checks(records []json.RawMessage, fresh registry.FreshnessM
 			return fmt.Errorf("%w: unrelated evidence %s", errPreview, digest)
 		}
 		g.files[evidencePath(e, digest)] = data
+	}
+	return nil
+}
+
+func (prior *previous) add(name, category string, data []byte) error {
+	raw, err := registry.Validate(data)
+	if err != nil || !bytes.Equal(data, raw) {
+		return fmt.Errorf("%w: noncanonical %s", errPreview, name)
+	}
+	if category == "evidence" {
+		var e registry.Evidence
+		if json.Unmarshal(raw, &e) != nil || e.Kind != "Evidence" ||
+			evidencePath(e, hash(data)) != name {
+			return fmt.Errorf("%w: invalid record path %s", errPreview, name)
+		}
+		prior.checks = append(prior.checks, raw)
+	} else {
+		var n registry.Notice
+		if json.Unmarshal(raw, &n) != nil || n.Kind != "Notice" ||
+			noticePath(n, hash(data)) != name {
+			return fmt.Errorf("%w: invalid record path %s", errPreview, name)
+		}
+		prior.notices = append(prior.notices, raw)
 	}
 	return nil
 }
