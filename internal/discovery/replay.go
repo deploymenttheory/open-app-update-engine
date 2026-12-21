@@ -170,6 +170,43 @@ func (r *Replay) Discover(
 	ch registry.Channel,
 	f registry.Feed,
 ) (FeedResult, error) {
+	result, err := r.resolveFeed(ctx, p, ch, f)
+	if err != nil {
+		return result, err
+	}
+	return commit(ctx, output, ch.VersionScheme, result)
+}
+
+// Observe rechecks the current baseline even when the incremental discovery
+// cursor has not moved. A malformed response still commits nothing.
+func (r *Replay) Observe(
+	ctx context.Context,
+	output string,
+	p registry.Product,
+	ch registry.Channel,
+	f registry.Feed,
+) (FeedResult, error) {
+	result, err := r.resolveFeed(ctx, p, ch, f)
+	if err != nil {
+		return result, err
+	}
+	baseline := snapshot{Cursor: map[string]string{}}
+	if err := baseline.advance(ch.VersionScheme, result.Candidates); err != nil {
+		return result, err
+	}
+	if _, err := commit(ctx, output, ch.VersionScheme, result); err != nil {
+		return result, err
+	}
+	result.Candidates = baseline.Candidates
+	return result, nil
+}
+
+func (r *Replay) resolveFeed(
+	ctx context.Context,
+	p registry.Product,
+	ch registry.Channel,
+	f registry.Feed,
+) (FeedResult, error) {
 	prefix := string(p.ID) + "/" + string(ch.ID) + "/" + string(f.Platform) + "/"
 	result := FeedResult{Key: prefix + string(f.ID), Candidates: []Result{}}
 	var s selector
@@ -274,7 +311,7 @@ func (r *Replay) Discover(
 	if err != nil {
 		return result, err
 	}
-	return commit(ctx, output, ch.VersionScheme, result)
+	return result, nil
 }
 
 // Cap local envelopes before decoding. Each feed also has its own lower

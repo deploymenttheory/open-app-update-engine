@@ -3,6 +3,7 @@ module github.com/deploymenttheory/open-app-update-engine
 go 1.27.5
 
 require (
+	github.com/cucumber/godog v0.16.0
 	github.com/deploymenttheory/go-lib-winget-pkgs v0.1.1
 	github.com/deploymenttheory/go-macos-pkg v0.8.0
 	github.com/deploymenttheory/go-sdk-brew v0.2.0
@@ -28,6 +29,8 @@ require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudflare/circl v1.6.3 // indirect
+	github.com/cucumber/gherkin/go/v42 v42.0.0 // indirect
+	github.com/cucumber/messages/go/v34 v34.2.0 // indirect
 	github.com/cyphar/filepath-securejoin v0.6.1 // indirect
 	github.com/deploymenttheory/go-apfs-v3 v0.2.0 // indirect
 	github.com/emirpasic/gods v1.18.1 // indirect
@@ -40,6 +43,10 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
+	github.com/google/uuid v1.6.0 // indirect
+	github.com/hashicorp/go-immutable-radix v1.3.1 // indirect
+	github.com/hashicorp/go-memdb v1.3.5 // indirect
+	github.com/hashicorp/golang-lru v0.5.4 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jbenet/go-context v0.0.0-20150711004518-d14ea06fba99 // indirect
 	github.com/kevinburke/ssh_config v1.2.0 // indirect

@@ -20,6 +20,7 @@ func buildCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  buildPreview,
 	}
+	cmd.Flags().String("expected", "", "dispatch.json required to combine native job directories")
 	cmd.Flags().String("input", "", "private build/v1 generation settings and checks")
 	cmd.Flags().String("profile", "", "reviewed grouping, context and notice profile")
 	return cmd
@@ -31,6 +32,9 @@ func buildPreview(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("build settings: %w", err)
 	}
 	path := cmd.Flags().Lookup("input").Value.String()
+	if expected, _ := cmd.Flags().GetString("expected"); expected != "" {
+		return joinJobs(cmd, s, path, expected)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("read build input: %w", err)

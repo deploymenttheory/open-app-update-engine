@@ -1,8 +1,17 @@
 {
   "policy": "json-v1",
-  "origins": {"github": ["https://api.github.com"], "json": ["https://product-details.mozilla.org"]},
-  "limits": {"fetches": 4, "pages": 2, "bytes": 131072, "candidates": 32, "cost": 10000},
+  "archives": {"compressed": 4194304, "expanded": 16777216, "hops": 3},
+  "origins": {
+    "winget": ["https://github.com"],
+    "cask": ["https://formulae.brew.sh"],
+    "chocolatey": ["https://community.chocolatey.org"],
+    "github": ["https://api.github.com"],
+    "json": ["https://product-details.mozilla.org"]
+  },
+  "limits": {"fetches": 16, "pages": 16, "bytes": 8388608, "candidates": 512, "cost": 1000000},
   "selections": {
+    "microsoft/powershell/stable/macos/pkg-arm64": {},
+    "microsoft/powershell/stable/windows/msi-x64": {"locale": "en-US"},
     "mozilla/firefox/stable/macos/pkg": {"locale": "en-US", "os": "mac"},
     "mozilla/firefox/stable/windows/msi-x64": {"locale": "en-US", "os": "win64"}
   },

@@ -1,0 +1,18 @@
+{
+  "microsoft/powershell/stable/macos/pkg-arm64": {
+    "content": "Synthetic PowerShell macos",
+    "version": "7.6.0"
+  },
+  "mozilla/firefox/stable/macos/pkg": {
+    "content": "Synthetic Firefox macos",
+    "version": "120.0"
+  },
+  "microsoft/powershell/stable/windows/msi-x64": {
+    "content": "Synthetic PowerShell windows",
+    "version": "7.6.0"
+  },
+  "mozilla/firefox/stable/windows/msi-x64": {
+    "content": "Synthetic Firefox windows",
+    "version": "120.0"
+  }
+}

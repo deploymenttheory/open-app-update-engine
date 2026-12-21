@@ -54,6 +54,8 @@ func runAt(args []string, stdout, stderr io.Writer, now time.Time) error {
 		appendCommand(),
 		buildCommand(),
 		verifyCommand(now),
+		runCommand(),
+		dispatchCommand(),
 	)
 	root.AddCommand(artifactCommand("collect", nil), artifactCommand("inspect", nil))
 	root.SetVersionTemplate("{{.Version}}\n")
