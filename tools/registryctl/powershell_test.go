@@ -3,11 +3,14 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/deploymenttheory/open-app-update-engine/internal/discovery"
 )
 
 const (
@@ -32,11 +35,20 @@ func releaseJob(t *testing.T, dir, mode string) (string, string, error) {
 	if mode == "duplicate" {
 		body += "\n- " + msi + "\n  - " + strings.Repeat("c", 64)
 	}
+	return runRelease(t, dir, mode, body)
+}
+
+func runRelease(t *testing.T, dir, mode, body string) (string, string, error) {
+	t.Helper()
 	asset := func(name string) map[string]any {
+		hosted := "d"
+		if name == msi {
+			hosted = "e"
+		}
 		return map[string]any{
 			"name":                 name,
 			"browser_download_url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/" + name,
-			"digest":               "sha256:" + strings.Repeat("d", 64),
+			"digest":               "sha256:" + strings.Repeat(hosted, 64),
 		}
 	}
 	assets := []any{
@@ -164,4 +176,84 @@ func TestGitHubSourceModes(t *testing.T) {
 			t.Fatalf("sources %s: got %q, %v", test.source, out.String(), err)
 		}
 	}
+}
+
+func claimsFromNotes(t *testing.T, notes string) map[string]discovery.Result {
+	t.Helper()
+	out, _, err := runRelease(t, t.TempDir(), "ok", notes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response struct {
+		Feeds []discovery.FeedResult `json:"feeds"`
+	}
+	if err := json.Unmarshal([]byte(out), &response); err != nil {
+		t.Fatal(err)
+	}
+	claims := map[string]discovery.Result{}
+	for _, feed := range response.Feeds {
+		if len(feed.Candidates) != 1 {
+			t.Fatal(feed.Key)
+		}
+		c := feed.Candidates[0]
+		claims[c.Evidence["asset"]] = c
+	}
+	if len(response.Feeds) != 2 || claims[pkg].URL == "" || claims[msi].URL == "" {
+		t.Fatal("expected one PKG and one MSI")
+	}
+	return claims
+}
+
+func TestReleaseChecksumHeadings(t *testing.T) {
+	cleanConfigEnv(t)
+	for _, heading := range []string{"SHA256 Hashes", "SHA256 Hashes of the release artifacts"} {
+		t.Run(heading, func(t *testing.T) {
+			a, b := strings.Repeat("A", 64), strings.Repeat("B", 64)
+			notes := "### " + heading + "\r\n- " + pkg + "\r\n  - " + a + "\r\n- " + msi + "\r\n  - " + b
+			claims := claimsFromNotes(t, notes)
+			for _, want := range []struct{ asset, vendor, hosting string }{{pkg, a, "d"}, {msi, b, "e"}} {
+				c := claims[want.asset]
+				if !strings.HasSuffix(c.URL, "/"+want.asset) || c.Evidence["tag"] != "v7.6.0" ||
+					c.Evidence["release"] != "42" ||
+					c.Evidence["body"] != fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(notes))) ||
+					c.Evidence["hosting"] != "sha256:"+strings.Repeat(want.hosting, 64) {
+					t.Fatalf("wrong asset attribution: %v", c.Evidence)
+				}
+				digest := discovery.Digest{Algorithm: "sha256", Encoding: "hex", Value: want.vendor}
+				if c.Digest == nil || *c.Digest != digest {
+					t.Errorf("%s vendor digest = %v", want.asset, c.Digest)
+				}
+			}
+		})
+	}
+}
+
+func TestReleaseChecksumScope(t *testing.T) {
+	cleanConfigEnv(t)
+	const heading = "### SHA256 Hashes\n"
+	pin := strings.Repeat("A", 64)
+	file := "- " + msi + "\n"
+	value := "  - " + pin + "\n"
+	for _, tc := range []struct {
+		name, body string
+		want       bool
+	}{
+		{"ZIP", heading + file + "- archive.zip\n" + value, false},
+		{"LTS", heading + "- PowerShell-7.6.0-lts-win-x64.msi\n" + value, false},
+		{"other section", "### SHA256 Hashes from comments\n" + file + value, false},
+		{"no entry", heading, false},
+		{"plain text", heading + msi + "\n" + value, false},
+		{"unrelated asset", heading + file + "- " + pkg + "\n" + value, false},
+		{"new heading", heading + file + "## More\n" + value, false},
+		{"blank line", heading + file + "\n" + value, true},
+		{"same value", heading + file + value + file + strings.ToLower(value), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			digest := claimsFromNotes(t, tc.body)[msi].Digest
+			if (digest != nil) != tc.want || digest != nil && digest.Value != pin {
+				t.Errorf("MSI digest = %v, want presence %v with first spelling", digest, tc.want)
+			}
+		})
+	}
+	// TestReleasePagination covers conflicting entries and preservation of the MSI cursor.
 }
