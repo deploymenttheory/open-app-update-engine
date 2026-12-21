@@ -95,7 +95,8 @@ func (p Page) Verify(version, id, address string) (map[string]string, string, er
 }
 
 // The release body gives each file its own bullet and an indented hash.
-// Stop at the next heading so unrelated text cannot supply a claim.
+// Only the list directly under a recognised heading supplies claims.
+// A new paragraph may introduce a separate list of withdrawn files.
 func checksum(body, name string) (string, error) {
 	active, pending := false, false
 	value := ""
@@ -112,6 +113,10 @@ func checksum(body, name string) (string, error) {
 			continue
 		}
 		item := bullet(line)
+		if item == "" {
+			active, pending = false, false
+			continue
+		}
 		if pending && hash.MatchString(item) {
 			if value == "" {
 				value = item

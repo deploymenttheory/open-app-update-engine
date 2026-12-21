@@ -246,6 +246,8 @@ func TestReleaseChecksumScope(t *testing.T) {
 		{"unrelated asset", heading + file + "- " + pkg + "\n" + value, false},
 		{"new heading", heading + file + "## More\n" + value, false},
 		{"blank line", heading + file + "\n" + value, true},
+		{"withdrawn files only", heading + "- other.zip\n" + value + "\nWithdrawn files follow.\n" + file + value, false},
+		{"withdrawn duplicate", heading + file + value + "\nWithdrawn unsigned files follow.\n" + file + "  - " + strings.Repeat("B", 64), true},
 		{"same value", heading + file + value + file + strings.ToLower(value), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
