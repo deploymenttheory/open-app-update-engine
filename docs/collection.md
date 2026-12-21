@@ -25,7 +25,7 @@ The first command requests the selected installer over HTTPS. Use only for appro
 registryctl collect --input job.json --output build/job --platform macos \
   --products ../open-app-update-registry/products --profile profiles/pilot.json \
   --max-bytes 536870912 --timeout 2m
-registryctl inspect --input build/job/inspect.json --output build/result --platform macos \
+registryctl inspect --input build/job/collection.json --output build/result --platform macos \
   --products ../open-app-update-registry/products --profile profiles/pilot.json
 ```
 
@@ -34,10 +34,11 @@ A changed pin or mismatched versioned checksum puts the file on hold. A rolling 
 without an authoritative digest remains pending until inspection establishes the version.
 A bound file still requires native checks before publication. No step executes the installer.
 
-A successful transfer eligible for inspection also creates a private `inspect.json`
+A successful transfer eligible for inspection also creates a private `collection.json`
 handoff with a one-use file token valid for 30 minutes. Inspection rechecks SHA-256 and the canonical Product digest,
 then removes the temporary file whether the inspector succeeds or fails. An unavailable
 inspector fails closed.
+For compatibility, collection also writes the same single-use handoff to `inspect.json`.
 A successful inspection writes the final observation to the second output directory.
 
 ## macOS flat packages

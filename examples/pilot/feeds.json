@@ -1,0 +1,48 @@
+{
+  "seen_at": "2026-01-02T03:04:05Z",
+  "pages": {
+    "https://product-details.mozilla.org/1.0/firefox_versions.json": {
+      "body": {
+        "LATEST_FIREFOX_VERSION": "120.0",
+        "LATEST_FIREFOX_DEVEL_VERSION": "121.0b1"
+      }
+    },
+    "https://api.github.com/repos/PowerShell/PowerShell/releases?per_page=30&page=1": {
+      "body": [
+        {
+          "tag_name": "v7.6.0",
+          "id": 42,
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "powershell-7.6.0-osx-arm64.pkg",
+              "browser_download_url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/powershell-7.6.0-osx-arm64.pkg"
+            },
+            {
+              "name": "PowerShell-7.6.0-win-x64.msi",
+              "browser_download_url": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/PowerShell-7.6.0-win-x64.msi"
+            }
+          ],
+          "body": "### SHA256 Hashes\n- powershell-7.6.0-osx-arm64.pkg\n  - a4255bb181dca4058ccef32b05f777c0885868898cbd09bd7afbf537bbb233d1\n- PowerShell-7.6.0-win-x64.msi\n  - 3c2ad4dfea10a056cee1eb5821442f019082501a197e1176d6b0eebdf0648c05\n"
+        }
+      ]
+    },
+    "https://formulae.brew.sh/api/cask/firefox.json": {
+      "body": {
+        "token": "firefox",
+        "version": "119.0",
+        "tap_git_head": "cccccccccccccccccccccccccccccccccccccccc",
+        "url": "https://archive.mozilla.org/119.0.pkg",
+        "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    },
+    "https://github.com/microsoft/winget-pkgs": {
+      "commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "files": {
+        "manifests/m/Microsoft/PowerShell/7.6.0/Microsoft.PowerShell.yaml": "PackageIdentifier: Microsoft.PowerShell\nPackageVersion: '7.6.0'\nManifestType: version\n",
+        "manifests/m/Microsoft/PowerShell/7.6.0/Microsoft.PowerShell.installer.yaml": "PackageIdentifier: Microsoft.PowerShell\nPackageVersion: '7.6.0'\nManifestType: installer\nScope: machine\nInstallerType: msi\nInstallers:\n- Architecture: x64\n  InstallerLocale: en-US\n  InstallerUrl: https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/PowerShell-7.6.0-win-x64.msi\n  InstallerSha256: 3c2ad4dfea10a056cee1eb5821442f019082501a197e1176d6b0eebdf0648c05\n"
+      }
+    }
+  }
+}

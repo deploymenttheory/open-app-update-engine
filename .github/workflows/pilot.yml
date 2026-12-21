@@ -1,0 +1,225 @@
+name: Manual native pilot
+run-name: ${{ inputs.correlation }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      correlation:
+        description: Correlation UUID
+        required: true
+        type: string
+      products_commit:
+        description: Full reviewed registry main commit SHA
+        required: true
+        type: string
+      product:
+        type: choice
+        default: all
+        options: [all, microsoft/powershell, mozilla/firefox]
+      platform:
+        type: choice
+        default: all
+        options: [all, macos, windows]
+      source:
+        type: choice
+        default: all
+        options: [all, github, json, cask, winget, chocolatey]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PRODUCTS_COMMIT: ${{ inputs.products_commit }}
+  REGISTRY_PRODUCTS: public-input/products
+
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      firefox: ${{ steps.select.outputs.firefox }}
+      powershell: ${{ steps.select.outputs.powershell }}
+      plan: ${{ steps.select.outputs.plan }}
+      platforms: ${{ steps.select.outputs.platforms }}
+    steps:
+      - name: Validate registry commit syntax
+        run: '[[ "$PRODUCTS_COMMIT" =~ ^[0-9a-f]{40}$ ]]'
+      - name: Check out engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Pin reviewed inputs and select jobs
+        id: select
+        env:
+          CORRELATION: ${{ inputs.correlation }}
+          PRODUCT: ${{ inputs.product }}
+          PLATFORM: ${{ inputs.platform }}
+          SOURCE: ${{ inputs.source }}
+        run: |
+          git init --bare registry.git
+          git -C registry.git fetch --no-tags https://github.com/deploymenttheory/open-app-update-registry.git refs/heads/main
+          git -C registry.git merge-base --is-ancestor "$PRODUCTS_COMMIT" FETCH_HEAD
+          test "$(git -C registry.git rev-parse "$PRODUCTS_COMMIT^{commit}")" = "$PRODUCTS_COMMIT"
+          mkdir -p public-input/products/mozilla public-input/products/microsoft
+          git -C registry.git show "$PRODUCTS_COMMIT:products/mozilla/firefox.yaml" > public-input/products/mozilla/firefox.yaml
+          git -C registry.git show "$PRODUCTS_COMMIT:products/microsoft/powershell.yaml" > public-input/products/microsoft/powershell.yaml
+          args=()
+          if [[ "$PRODUCT" != all ]]; then args+=(--product "$PRODUCT"); fi
+          if [[ "$PLATFORM" != all ]]; then args+=(--platform "$PLATFORM"); fi
+          if [[ "$SOURCE" != all ]]; then args+=(--source "$SOURCE"); fi
+          go run ./tools/registryctl dispatch --output control --run-id "$GITHUB_RUN_ID" \
+            --products-commit "$PRODUCTS_COMMIT" --engine-commit "$GITHUB_SHA" \
+            --correlation "$CORRELATION" "${args[@]}"
+          {
+            echo "firefox=$(base64 < public-input/products/mozilla/firefox.yaml | tr -d '\n')"
+            echo "powershell=$(base64 < public-input/products/microsoft/powershell.yaml | tr -d '\n')"
+            echo "plan=$(jq -c . control/dispatch.json)"
+            echo "platforms=$(jq -c '[.targets[] | split("/")[3]] | unique' control/dispatch.json)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Keep safe failure details
+        if: failure()
+        run: |
+          mkdir -p reports
+          if [[ ! -s reports/summary.json ]]; then
+            printf '%s\n' '{"status":"failed"}' > reports/summary.json
+            printf '%s\n' 'Pilot job failed before producing a report.' > reports/summary.md
+          fi
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          retention-days: 1
+          path: |
+            reports/summary.json
+            reports/summary.md
+          name: diagnostics-dispatch-${{ github.run_attempt }}
+
+  native:
+    needs: dispatch
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.dispatch.outputs.platforms) }}
+    runs-on: ${{ matrix.platform == 'macos' && 'macos-latest' || 'windows-latest' }}
+    timeout-minutes: 45
+    steps:
+      - name: Check out engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Collect and inspect on the native runner
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          FIREFOX: ${{ needs.dispatch.outputs.firefox }}
+          POWERSHELL: ${{ needs.dispatch.outputs.powershell }}
+          DISPATCH: ${{ needs.dispatch.outputs.plan }}
+        run: |
+          mkdir -p public-input/products/mozilla public-input/products/microsoft
+          printf '%s' "$FIREFOX" | base64 -d > public-input/products/mozilla/firefox.yaml
+          printf '%s' "$POWERSHELL" | base64 -d > public-input/products/microsoft/powershell.yaml
+          printf '%s\n' "$DISPATCH" > dispatch.json
+          go build -o registryctl.exe ./tools/registryctl
+          ./registryctl.exe run --live --job-only --expected dispatch.json --platform "$PLATFORM" --output .
+      - name: Transfer only checked observations
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: observations-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: jobs/${{ matrix.platform }}/observations.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: Keep safe failure details
+        if: failure()
+        run: |
+          mkdir -p reports
+          if [[ ! -s reports/summary.json ]]; then
+            printf '%s\n' '{"status":"failed"}' > reports/summary.json
+            printf '%s\n' 'Pilot job failed before producing a report.' > reports/summary.md
+          fi
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          retention-days: 1
+          path: |
+            reports/summary.json
+            reports/summary.md
+          name: diagnostics-${{ matrix.platform }}-${{ github.run_attempt }}
+
+  aggregate:
+    needs: [dispatch, native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out engine
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Retrieve macos observations
+        if: contains(fromJSON(needs.dispatch.outputs.platforms), 'macos')
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: observations-macos-${{ github.run_attempt }}
+          path: jobs/macos
+      - name: Retrieve windows observations
+        if: contains(fromJSON(needs.dispatch.outputs.platforms), 'windows')
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: observations-windows-${{ github.run_attempt }}
+          path: jobs/windows
+      - name: Join exactly the dispatched targets and verify offline
+        env:
+          FIREFOX: ${{ needs.dispatch.outputs.firefox }}
+          POWERSHELL: ${{ needs.dispatch.outputs.powershell }}
+          DISPATCH: ${{ needs.dispatch.outputs.plan }}
+        run: |
+          mkdir -p public-input/products/mozilla public-input/products/microsoft
+          printf '%s' "$FIREFOX" | base64 -d > public-input/products/mozilla/firefox.yaml
+          printf '%s' "$POWERSHELL" | base64 -d > public-input/products/microsoft/powershell.yaml
+          printf '%s\n' "$DISPATCH" > dispatch.json
+          go build -o registryctl.exe ./tools/registryctl
+          ./registryctl.exe build --input jobs --expected dispatch.json --profile profiles/pilot.json --output preview/registry
+          ./registryctl.exe verify --preview --input preview/registry
+      - name: Upload unsigned preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pilot-preview
+          path: preview/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Keep safe failure details
+        if: failure()
+        run: |
+          mkdir -p reports
+          if [[ ! -s reports/summary.json ]]; then
+            printf '%s\n' '{"status":"failed"}' > reports/summary.json
+            printf '%s\n' 'Pilot job failed before producing a report.' > reports/summary.md
+          fi
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          retention-days: 1
+          path: |
+            reports/summary.json
+            reports/summary.md
+          name: diagnostics-aggregate-${{ github.run_attempt }}

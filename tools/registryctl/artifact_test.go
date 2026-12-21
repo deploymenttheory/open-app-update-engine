@@ -182,3 +182,25 @@ func TestCollectBytes(t *testing.T) {
 		})
 	}
 }
+
+func TestCollectionHandoff(t *testing.T) {
+	j, job := jobFixture(t)
+	rt := artifactRT(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode:    200,
+			Body:          io.NopCloser(strings.NewReader("abc")),
+			ContentLength: 3,
+		}, nil
+	})
+	if _, err := stage(t, j, job, rt, "collect"); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := os.ReadFile(filepath.Join(j.root, "out", "inspect.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handoff, err := os.ReadFile(filepath.Join(j.root, "out", "collection.json"))
+	if err != nil || !bytes.Equal(handoff, legacy) {
+		t.Fatalf("missing collection handoff %v", err)
+	}
+}

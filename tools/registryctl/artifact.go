@@ -27,11 +27,15 @@ import (
 var errStage = errors.New("invalid private artifact input")
 
 func artifactCommand(name string, rt http.RoundTripper) *cobra.Command {
+	return stageCommand(name, rt, nil)
+}
+
+func stageCommand(name string, rt http.RoundTripper, fixture collection.Inspector) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   name,
 		Short: "Process one private artifact job",
 		Args:  cobra.NoArgs,
-		RunE:  func(cmd *cobra.Command, _ []string) error { return artifactStage(cmd, rt) },
+		RunE:  func(cmd *cobra.Command, _ []string) error { return artifactStage(cmd, rt, fixture) },
 	}
 	cmd.Flags().String("input", "", "versioned private job or inspection handoff")
 	cmd.Flags().String("profile", "", "reviewed collector profile")
@@ -58,7 +62,7 @@ var (
 	commitID = regexp.MustCompile("^[a-f0-9]{40}$")
 )
 
-func artifactStage(cmd *cobra.Command, rt http.RoundTripper) error {
+func artifactStage(cmd *cobra.Command, rt http.RoundTripper, fixture collection.Inspector) error {
 	s, err := config.Resolve(cmd.Flags())
 	if err != nil {
 		return errStage
@@ -97,8 +101,8 @@ func artifactStage(cmd *cobra.Command, rt http.RoundTripper) error {
 		}
 		o = h.Observation
 	} else {
-		var inspect collection.Inspector
-		if handler := inspectors[s.Platform]; handler != nil {
+		inspect := fixture
+		if handler := inspectors[s.Platform]; handler != nil && inspect == nil {
 			inspect = handler(policy, h.Observation.SHA256)
 		}
 		o, err = collection.Inspect(cmd.Context(), h, policy, inspect)
@@ -132,7 +136,8 @@ func saveStage(
 	}
 	if cmd.Name() == "collect" && h.Ticket != "" {
 		data, err := json.Marshal(h)
-		if err != nil || writePrivate(output, "inspect.json", data) != nil {
+		if err != nil || writePrivate(output, "collection.json", data) != nil ||
+			writePrivate(output, "inspect.json", data) != nil {
 			return errStage
 		}
 	}

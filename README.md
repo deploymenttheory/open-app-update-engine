@@ -4,7 +4,7 @@
 [Open App Update Registry](https://github.com/deploymenttheory/open-app-update-registry).
 It runs as a short-lived process in a pipeline or on a developer machine.
 The worker provides command help, version reporting, job configuration and cancellation.
-Collection and publication commands are tracked in the [implementation backlog](https://github.com/deploymenttheory/open-app-update-engine/issues/1).
+Try the [four-target pilot](docs/run.md) offline with the Firefox and PowerShell examples.
 
 ## Build and run
 
@@ -42,7 +42,7 @@ For each row use the YAML key as a flag with two leading dashes.
 | format | REGISTRY_FORMAT | json | json, table |
 
 A selection replaces the whole list. Repeat `--product` on the command line or separate environment IDs with commas.
-An empty product array and empty filter strings mean all applicable values. The source filter names planned adapters.
+An empty product array and empty filter strings mean all applicable values. The source filter selects an adapter.
 Inspecting settings never contacts a vendor.
 
 Save this example as `job.yaml` and run the commands below.
