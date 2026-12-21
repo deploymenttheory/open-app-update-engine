@@ -27,11 +27,12 @@ var (
 )
 
 type limits struct {
-	Fetches    int    `json:"fetches"`
-	Pages      int    `json:"pages"`
-	Bytes      int    `json:"bytes"`
-	Candidates int    `json:"candidates"`
-	Cost       uint64 `json:"cost"`
+	GitHubBytes int    `json:"github_bytes"` //nolint:tagliatelle // Collector profile names use snake case.
+	Fetches     int    `json:"fetches"`
+	Pages       int    `json:"pages"`
+	Bytes       int    `json:"bytes"`
+	Candidates  int    `json:"candidates"`
+	Cost        uint64 `json:"cost"`
 }
 type selection struct {
 	Exact    string            `json:"exact_version"` //nolint:tagliatelle // Collector profiles use snake_case.
@@ -59,6 +60,7 @@ type page struct {
 	Redirect string            `json:"redirect"`
 }
 type Replay struct {
+	releases   releaseHistory
 	win        *winget.Session
 	liveSource string
 	profile    profile
@@ -215,10 +217,8 @@ func (r *Replay) resolveFeed(
 	}
 	if s.Strategy == "github" && s.Params["repo"] == github.Repository && s.Select != "" {
 		s.URL = github.Releases
-		if r.liveSource == "github" && r.fixture.Pages == nil {
-			if err := r.loadReleases(ctx); err != nil {
-				return result, err
-			}
+		if err := r.loadReleases(ctx); err != nil {
+			return result, err
 		}
 	} else if s.Strategy != "json" {
 		return result, fmt.Errorf("%w: %s", errUnavailable, s.Strategy)

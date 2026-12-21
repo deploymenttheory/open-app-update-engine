@@ -8,7 +8,7 @@
     "github": ["https://api.github.com"],
     "json": ["https://product-details.mozilla.org"]
   },
-  "limits": {"fetches": 16, "pages": 16, "bytes": 8388608, "candidates": 512, "cost": 1000000},
+  "limits": {"fetches": 16, "pages": 16, "bytes": 8388608, "github_bytes": 16777216, "candidates": 512, "cost": 1000000},
   "selections": {
     "microsoft/powershell/stable/macos/pkg-arm64": {},
     "microsoft/powershell/stable/windows/msi-x64": {"locale": "en-US"},
